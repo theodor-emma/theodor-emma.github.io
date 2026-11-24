@@ -11,6 +11,7 @@ function tr(en, fr, ro) {
   return { en, fr, ro }[LANG] ?? en;
 }
 
+const MAX_TEXT = 99;   // the RSVP API refuses longer names and allergies
 const DIETS = ['none', 'vegetarian', 'vegan'];
 const DIET_LABELS = {
   none:       tr('No restrictions', 'Aucune restriction', 'Fără restricții'),
@@ -85,10 +86,14 @@ async function fetchInvite(key) {
   showScreen('screen-loading');
   try {
     const res = await fetch(API_BASE + '/invite/' + encodeURIComponent(key));
-    if (res.status === 404) {
-      const msg = tr('Invite code not found. Please check and try again.',
-                     "Code d'invitation introuvable. Veuillez vérifier et réessayer.",
-                     'Cod de invitație negăsit. Vă rugăm verificați și încercați din nou.');
+    if (res.status === 404 || res.status === 429) {
+      const msg = res.status === 429
+        ? tr('Too many attempts. Please wait a few minutes and try again.',
+             'Trop de tentatives. Veuillez patienter quelques minutes et réessayer.',
+             'Prea multe încercări. Vă rugăm să așteptați câteva minute și să încercați din nou.')
+        : tr('Invite code not found. Please check and try again.',
+             "Code d'invitation introuvable. Veuillez vérifier et réessayer.",
+             'Cod de invitație negăsit. Vă rugăm verificați și încercați din nou.');
       if (keyIsFromUrl) showError(msg);
       else              showScreen('screen-key', msg);
       return;
@@ -96,6 +101,7 @@ async function fetchInvite(key) {
     if (!res.ok) throw new Error('server');
 
     state.key = key;
+    rememberCode(key);
     adoptInvite(await res.json());
 
     if (state.invite.responded) {
@@ -122,15 +128,17 @@ async function submitRSVP() {
         body: JSON.stringify({
           notes: (document.getElementById('notes') || {}).value || '',
           guests: state.answers
-            .filter(a => !a.isExtra || (a.attending && a.name.trim()))
+            .filter(a => !a.isExtra || (hostIsComing() && a.name.trim()))
             .map(a => ({
               id:        a.isExtra ? null : a.id,
               name:      a.name.trim(),
+              is_child:  a.isExtra ? a.isChild : undefined,
               attending: !!a.attending,
               diet:      a.attending ? a.diet : 'none',
               allergies: a.attending ? a.allergies.trim() : '',
               choir:     a.attending ? !!a.choir : false,
               brunch:    a.attending ? !!a.brunch : false,
+              pizza_party: a.attending ? !!a.pizzaParty : false,
             })),
         }),
       }
@@ -157,15 +165,17 @@ function adoptInvite(data) {
     id:        g.id,
     name:      g.name || '',
     isExtra:   g.source === 'guest',
-    attending: g.attending === null ? (g.source === 'host' && fresh) : !!g.attending,
+    isChild:   g.is_child === true,
+    attending: g.source === 'guest' || (g.attending === null ? fresh : !!g.attending),
     diet:      DIETS.includes(g.diet) ? g.diet : 'none',
-    allergies: g.allergies || '',
+    allergies: (g.allergies || '').slice(0, MAX_TEXT),   // older replies may be longer
     choir:     g.choir === true,
     brunch:    g.brunch === true,
+    pizzaParty: g.pizza_party === true,
   }));
 
-  // A plus-one invitation always offers its companion row up front
-  if (data.invite_type === 'plus_one' && !state.answers.some(a => a.isExtra)) {
+  // One person who may bring one more: offer the companion's row up front
+  if (isPlusOne() && !state.answers.some(a => a.isExtra)) {
     state.answers.push(blankExtra());
   }
 
@@ -179,7 +189,13 @@ function adoptInvite(data) {
 }
 
 function blankExtra() {
-  return { id: null, name: '', isExtra: true, attending: false, diet: 'none', allergies: '', choir: false, brunch: false };
+  // isChild stays null until they choose: nothing is assumed
+  return { id: null, name: '', isExtra: true, isChild: null, attending: true, diet: 'none', allergies: '', choir: false, brunch: false, pizzaParty: false };
+}
+
+function isPlusOne() {
+  return state.invite.extra_guests_allowed === 1
+    && state.answers.filter(a => !a.isExtra).length === 1;
 }
 
 function extraCount() {
@@ -209,17 +225,19 @@ function renderAttendance() {
 
   state.answers.forEach((answer, idx) => {
     const row = document.createElement('div');
-    row.className = 'guest-row';
+    row.className = 'guest-row' + (answer.isExtra ? ' is-added' : '');
 
     if (answer.isExtra) {
       const input = document.createElement('input');
       input.type        = 'text';
       input.className   = 'guest-row-input';
-      input.placeholder = tr("Guest's name", 'Nom de la personne', 'Numele persoanei');
+      input.maxLength   = MAX_TEXT;
+      const nameLabel = state.invite.extras_are_children
+        ? tr("Child's name", "Nom de l'enfant", 'Numele copilului')
+        : tr("Guest's name", 'Nom de la personne', 'Numele persoanei');
+      input.placeholder = nameLabel;
       input.value       = answer.name;
-      input.setAttribute('aria-label', tr("Guest's name",
-                                          'Nom de la personne',
-                                          'Numele persoanei'));
+      input.setAttribute('aria-label', nameLabel);
       input.addEventListener('input', () => { answer.name = input.value; });
       row.appendChild(input);
     } else {
@@ -229,9 +247,13 @@ function renderAttendance() {
       row.appendChild(name);
     }
 
-    row.appendChild(buildToggle(answer, idx));
+    // Someone they add is coming, by definition: only the invitees are asked
+    if (!answer.isExtra) row.appendChild(buildToggle(answer, idx));
 
-    if (answer.isExtra && state.invite.invite_type !== 'plus_one') {
+    // Asked for sons and daughters too: they may well be grown up
+    if (answer.isExtra) row.appendChild(buildAgeChoice(answer));
+
+    if (answer.isExtra && !isPlusOne()) {
       const remove = document.createElement('button');
       remove.type      = 'button';
       remove.className = 'guest-row-remove';
@@ -250,10 +272,12 @@ function renderAttendance() {
 
   const addBtn = document.getElementById('btn-add-guest');
   if (addBtn) {
-    const canAdd = state.invite.invite_type !== 'plus_one'
+    const canAdd = !isPlusOne()
       && extraCount() < (state.invite.extra_guests_allowed || 0);
     addBtn.hidden = !canAdd;
-    addBtn.textContent = tr('+ Add someone', '+ Ajouter une personne', '+ Adăugați o persoană');
+    addBtn.textContent = state.invite.extras_are_children
+      ? tr('+ Add a child', '+ Ajouter un enfant', '+ Adăugați un copil')
+      : tr('+ Add someone', '+ Ajouter une personne', '+ Adăugați o persoană');
   }
 
   const err = document.getElementById('attendance-error');
@@ -287,8 +311,41 @@ function buildToggle(answer, idx) {
   return wrap;
 }
 
+/** Adult or child, for someone the invitees add. Neither is selected at first. */
+function buildAgeChoice(answer) {
+  const wrap = document.createElement('div');
+  wrap.className = 'toggle age-choice';
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', tr('Adult or child', 'Adulte ou enfant', 'Adult sau copil'));
+
+  [[false, tr('Adult (13+)', 'Adulte (13+)', 'Adult (13+)')],
+   [true,  tr('Child', 'Enfant', 'Copil')]]
+    .forEach(([isChild, text]) => {
+      const btn = document.createElement('button');
+      btn.type      = 'button';
+      btn.className = 'toggle-btn' + (answer.isChild === isChild ? ' is-on' : '');
+      btn.textContent = text;
+      btn.addEventListener('click', () => {
+        answer.isChild = isChild;
+        wrap.querySelectorAll('.toggle-btn').forEach(b => {
+          b.classList.toggle('is-on', b === btn);
+        });
+      });
+      wrap.appendChild(btn);
+    });
+
+  return wrap;
+}
+
+/** People the invitees add only come along with someone who was invited. */
+function hostIsComing() {
+  return state.answers.some(a => !a.isExtra && a.attending);
+}
+
 function attendingAnswers() {
-  return state.answers.filter(a => a.attending && (!a.isExtra || a.name.trim()));
+  return state.answers.filter(a => a.isExtra
+    ? hostIsComing() && a.name.trim()
+    : a.attending);
 }
 
 function updateNextLabel() {
@@ -340,6 +397,7 @@ function renderDetails() {
     const allergies = document.createElement('input');
     allergies.type        = 'text';
     allergies.className   = 'dietary-other';
+    allergies.maxLength   = MAX_TEXT;
     allergies.placeholder = tr('Allergies (nuts, shellfish…)',
                                'Allergies (fruits à coque, fruits de mer…)',
                                'Alergii (nuci, fructe de mare…)');
@@ -373,11 +431,15 @@ function renderSummary() {
                                      'Présent(e)',
                                      'Prezent(ă)') : tr("Can't come", 'Absent(e)', 'Absent(ă)')];
       if (g.attending) {
+        if (g.is_child) bits.push(tr('Child', 'Enfant', 'Copil'));
         if (g.diet && g.diet !== 'none') bits.push(DIET_LABELS[g.diet]);
         if (g.allergies) bits.push(tr('Allergies', 'Allergies', 'Alergii') + ': ' + g.allergies);
         if (g.choir) bits.push(tr('Would like to sing in the choir',
                                   'Souhaite chanter dans la chorale',
                                   'Dorește să cânte în cor'));
+        if (g.pizza_party) bits.push(tr('Coming to the Friday pizza party',
+                                        'Sera à la soirée pizza du vendredi',
+                                        'Vine la petrecerea cu pizza de vineri'));
         if (g.brunch) bits.push(tr('Coming to the Sunday brunch',
                                    'Sera au brunch du dimanche',
                                    'Vine la brunch-ul de duminică'));
@@ -407,6 +469,21 @@ function summaryRow(label, value) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * The information page shows the bank details to anyone with a valid code:
+ * hand it over, so guests coming from here don't have to type it again.
+ */
+function rememberCode(key) {
+  try { localStorage.setItem('wedding_invite_code', key); } catch (_) {}
+  document.querySelectorAll('a[href*="info/"]').forEach(a => {
+    try {
+      const url = new URL(a.href);
+      url.searchParams.set('invite', key);
+      a.href = url.toString();
+    } catch (_) {}
+  });
+}
 
 function updateLangLinks(key) {
   document.querySelectorAll('.lang-switcher a').forEach(a => {
@@ -457,9 +534,14 @@ function renderChecklist(blockId, listId, field, attendees, soloLabel) {
   });
 }
 
-/** Last step: brunch and choir (when anyone is coming) and a free-text note. */
+/** Last step: the optional events (when anyone is coming) and a free-text note. */
 function goToNotes() {
   const attendees = attendingAnswers();
+  renderChecklist('pizza-block', 'pizza-list', 'pizzaParty',
+                  state.invite.pizza_party_invited ? attendees : [],
+                  tr('Yes, I will come to the pizza party',
+                     'Oui, je viendrai à la soirée pizza',
+                     'Da, voi veni la petrecerea cu pizza'));
   renderChecklist('brunch-block', 'brunch-list', 'brunch', attendees,
                   tr('Yes, I will come to the brunch',
                      'Oui, je viendrai au brunch',
@@ -538,11 +620,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-attendance-next').addEventListener('click', () => {
     const err = document.getElementById('attendance-error');
-    const missingName = state.answers.some(a => a.isExtra && a.attending && !a.name.trim());
+    // A row left empty simply means nobody was added
+    const added = hostIsComing() ? state.answers.filter(a => a.isExtra) : [];
+    const missingName = added.some(a => !a.name.trim() && a.isChild !== null);
     if (missingName) {
       if (err) err.textContent = tr('Please enter a name for each additional guest.',
                                     'Merci d’indiquer le nom de chaque personne supplémentaire.',
                                     'Vă rugăm să completați numele fiecărei persoane adăugate.');
+      return;
+    }
+    const missingAge = added.some(a => a.name.trim() && a.isChild === null);
+    if (missingAge) {
+      if (err) err.textContent = tr('Please say whether each additional guest is an adult or a child.',
+                                    'Merci d’indiquer si chaque personne supplémentaire est un adulte ou un enfant.',
+                                    'Vă rugăm să precizați dacă fiecare persoană adăugată este adult sau copil.');
       return;
     }
     if (err) err.textContent = '';

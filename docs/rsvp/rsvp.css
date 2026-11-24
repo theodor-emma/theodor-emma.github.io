@@ -356,6 +356,10 @@ body.photo::before {
 }
 .guest-row-remove:hover { color: #a04040; }
 
+/* Someone the invitees add: name and adult / child share one line, even on phones */
+.guest-row.is-added { flex-wrap: nowrap; }
+.guest-row.is-added .guest-row-input { flex: 1 1 0; }
+
 /* Segmented coming / not coming control */
 .toggle {
   display: flex;
@@ -386,6 +390,18 @@ body.photo::before {
 @media (max-width: 420px) {
   .guest-row { flex-wrap: wrap; }
   .toggle { margin-left: auto; }
+}
+
+/* Phones: a tighter selector leaves room to type the name */
+@media (max-width: 420px) {
+  .guest-row.is-added { gap: 0.4rem; }
+  .age-choice .toggle-btn { padding: 0.4rem 0.4rem; letter-spacing: 0.04em; }
+}
+
+/* The narrowest phones cannot fit both: the selector drops below the name */
+@media (max-width: 340px) {
+  .guest-row.is-added { flex-wrap: wrap; }
+  .guest-row.is-added .guest-row-input { flex: 1 0 100%; }
 }
 
 /* Text-only button ("+ add someone") */
@@ -548,11 +564,6 @@ body.photo::before {
 }
 
 /* ── Result screens ── */
-.result-icon {
-  font-size: 1.6rem;
-  margin-bottom: 0.8rem;
-}
-
 .result-title {
   font-family: 'Cinzel', serif;
   font-size: 0.7rem;
@@ -604,46 +615,22 @@ body.photo::before {
   color: var(--dark);
 }
 
-/* ── After replying: the way to the information page ── */
-.info-cta {
-  display: block;
-  max-width: 420px;
-  margin: 1.8rem auto 1.4rem;
-  padding: 1.5rem 1.4rem 1.3rem;
-  background: var(--gold);
-  color: var(--cream);
-  text-decoration: none;
+/* ── After replying: the information page, and changing the answer ── */
+.btn-row.equal.after-reply {
+  grid-auto-flow: row;
+  width: 76%;
+  max-width: 380px;
+  gap: 0.7rem;
+  margin-top: 1.6rem;
+}
+.after-reply .btn { padding-left: 0.5rem; padding-right: 0.5rem; }
+.after-reply a.btn { padding-top: 1.2rem; padding-bottom: 1.2rem; }   /* the one not to miss */
+a.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  outline: 1px solid var(--gold);
-  outline-offset: 4px;
-  box-shadow: 0 8px 24px rgba(44, 36, 22, 0.16);
-  transition: background 0.2s, transform 0.2s;
-}
-.info-cta:hover, .info-cta:focus-visible { background: var(--gold-light); transform: translateY(-1px); }
-.info-cta > span { display: block; }
-.info-cta-eyebrow {
-  font-family: 'Cinzel', serif;
-  font-size: 0.6rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-.info-cta-title {
-  font-size: clamp(1.6rem, 6vw, 2rem);
-  font-style: italic;
-  font-weight: 300;
-  line-height: 1.2;
-  margin: 0.2rem 0 0.4rem;
-}
-.info-cta-text { font-size: 1.05rem; line-height: 1.4; }
-.info-cta-go {
-  font-family: 'Cinzel', serif;
-  font-size: 0.66rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  margin-top: 0.9rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid rgba(250, 246, 239, 0.45);
+  text-decoration: none;
 }
 
 /* ── Key screen (inline, no modal) ── */

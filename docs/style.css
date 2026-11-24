@@ -125,14 +125,12 @@ body.photo::before {
 }
 .top-nav a:hover { color: var(--gold); border-bottom-color: var(--gold-light); }
 
-/* Hidden for now, along with the top links. When they come back, both corners
-   share one line on phones, so they need to be smaller:
+/* Phones: both corners share one line, so make them smaller */
 @media (max-width: 480px) {
   .top-nav, .lang-switcher { top: 0.85rem; font-size: 0.55rem; letter-spacing: 0.06em; gap: 0.6rem; }
   .top-nav { left: 0.95rem; }
   .lang-switcher { right: 0.95rem; }
 }
-*/
 
 /* ── Header ── */
 .save-the-date {

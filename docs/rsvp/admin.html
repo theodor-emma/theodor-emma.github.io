@@ -295,10 +295,11 @@
 
     /* ── Row actions ── */
     .row-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
-      height: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.25rem;
+      width: max-content;
+      margin-top: 1px;    /* balances the row's bottom border, so the gaps match */
     }
     .row-btn {
       font-family: 'Cinzel', serif;
@@ -362,6 +363,14 @@
     }
     .field input, .field select, .field textarea { width: 100%; }
     .field textarea { min-height: 90px; resize: vertical; line-height: 1.5; }
+    .field-check { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 1rem; cursor: pointer; }
+    .guest-editor-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; }
+    .field .guest-editor-name { flex: 1; width: auto; min-width: 0; }
+    .guest-editor-child { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; cursor: pointer; }
+    .field .guest-editor-child input { width: auto; }
+    .guest-editor-remove { border: none; background: none; font-size: 1.1rem; line-height: 1; padding: 0.2rem 0.3rem; color: #888; cursor: pointer; }
+    .guest-editor-remove:hover { color: var(--red); }
+    .guest-editor-add { align-self: flex-start; }
     .field-hint {
       font-size: 0.82rem;
       font-style: italic;
@@ -435,7 +444,7 @@
       letter-spacing: 0.12em;
       text-transform: uppercase;
       color: var(--muted);
-      flex: 0 0 90px;
+      flex: 0 0 125px;
     }
     .bulk-row-names { flex: 1; font-style: italic; }
     .bulk-row-meta { color: var(--muted); font-size: 0.82rem; }
@@ -505,7 +514,7 @@
       <button id="new-invite-btn" class="btn btn-primary">+ New invitation</button>
       <button id="bulk-btn" class="btn">+ Add a list</button>
       <span class="field-label">Public RSVP address</span>
-      <input id="base-url" class="base-url-input" type="text" placeholder="https://theodor-emma.fr/rsvp/" />
+      <input id="base-url" class="base-url-input" type="text" />
       <span id="toolbar-msg" class="toolbar-msg"></span>
     </div>
 
@@ -524,21 +533,12 @@
     <div class="modal">
       <p class="modal-title" id="modal-title">New invitation</p>
 
-      <label class="field">
-        <span>Invitation for</span>
-        <select id="f-type">
-          <option value="single">One person</option>
-          <option value="couple">A couple</option>
-          <option value="plus_one">One person + a guest of their choice</option>
-          <option value="family">A family / household</option>
-        </select>
-      </label>
-
-      <label class="field">
-        <span>Names — one per line</span>
-        <textarea id="f-names" placeholder="Marie Pichard" spellcheck="false"></textarea>
-        <span class="field-hint" id="f-names-hint"></span>
-      </label>
+      <div class="field">
+        <span>People invited</span>
+        <div id="f-guests" class="guest-editor"></div>
+        <button type="button" id="f-add-guest" class="btn btn-quiet guest-editor-add">+ Add a person</button>
+        <span class="field-hint">Tick "Child" for anyone 12 or younger.</span>
+      </div>
 
       <label class="field">
         <span>Addressed to (optional)</span>
@@ -546,15 +546,31 @@
         <span class="field-hint">Shown on the invitation instead of the list of names.</span>
       </label>
 
+      <label class="field-check">
+        <input id="f-children" type="checkbox" />
+        Instead of a number: "and your children"
+      </label>
+
       <label class="field" id="f-extra-field">
-        <span>People they may add themselves</span>
+        <span>Extra guests they may bring</span>
         <input id="f-extra" type="number" min="0" max="8" step="1" value="0" />
+        <span class="field-hint">1 for a +1, or for a partner whose name you don't know. They name each person and say if they are an adult or a child.</span>
       </label>
 
       <label class="field">
         <span>Email (optional)</span>
         <input id="f-email" type="email" placeholder="marie@example.com" autocomplete="off" spellcheck="false" />
-        <span class="field-hint">Used by the Email button to open a pre-written message.</span>
+      </label>
+
+      <label class="field-check">
+        <input id="f-pizza" type="checkbox" />
+        Invited to the Friday pizza party
+      </label>
+
+      <label class="field">
+        <span>Responsible (optional)</span>
+        <input id="f-responsible" type="text" list="responsible-names" maxlength="99" placeholder="e.g. Clotilde" autocomplete="off" />
+        <datalist id="responsible-names"></datalist>
       </label>
 
       <label class="field">
@@ -584,15 +600,17 @@
         <textarea id="bulk-text" class="bulk-text" spellcheck="false"
           placeholder="Marie Pichard &lt;marie@example.com&gt;
 Jean Martin, Claire Martin [fr]
-Famille Duval: Paul Duval, Sophie Duval, Léa Duval +2 [fr]
+Famille Duval: Paul Duval, Sophie Duval, Léa Duval (child) +2 [fr]
+Famille Martin: Jean Martin, Claire Martin +children [fr] {Clotilde}
 Alexandru Ionescu +1 [ro]"></textarea>
       </label>
 
       <p class="bulk-legend">
-        Names separated by commas · <code>Label:</code> in front to address the invitation ·
-        <code>+2</code> for guests they may add themselves · <code>[fr]</code> language ·
-        <code>&lt;name@host&gt;</code> email. One name is a single invitation, two a couple,
-        one name with <code>+1</code> a plus-one, anything else a family.
+        Names separated by commas · <code>(child)</code> after anyone 12 or younger ·
+        <code>Label:</code> in front to address the invitation ·
+        <code>+2</code> for extra guests they may bring, or <code>+children</code> for
+        "and your children" · <code>[fr]</code> language ·
+        <code>&lt;name@host&gt;</code> email · <code>{Clotilde}</code> who is responsible · <code>+pizza</code> invited to the Friday pizza party.
       </p>
 
       <div id="bulk-preview" class="bulk-preview"></div>
@@ -612,17 +630,12 @@ Alexandru Ionescu +1 [ro]"></textarea>
     const LS_KEY   = 'wedding_admin_key';
     const LS_BASE  = 'wedding_public_base';
 
-    const TYPE_LABELS = {
-      single:   'One person',
-      couple:   'Couple',
-      plus_one: 'Person + 1',
-      family:   'Family',
-    };
     const DIET_LABELS = { none: 'No restrictions', vegetarian: 'Vegetarian', vegan: 'Vegan' };
     const LANG_LABELS = { en: 'English', fr: 'Français', ro: 'Română' };
-    // Names the host provides, and extra people the invitees may add
-    const TYPE_NAMES  = { single: [1, 1], couple: [2, 2], plus_one: [1, 1], family: [1, 12] };
-    const TYPE_EXTRA  = { single: [0, 0], couple: [0, 0], plus_one: [1, 1], family: [0, 8] };
+    const ACTIONS_WIDTH = 130;      // just wide enough for the two rows of buttons
+    const INVITE_ROW_HEIGHT = 56;
+    const MAX_NAMED = 12;   // people named on one invitation
+    const MAX_EXTRA = 8;    // extra guests they may bring
 
     const STALE_API = 'The API looks like an older version of the backend — redeploy it (backend/refresh_backend.sh).';
 
@@ -642,12 +655,11 @@ Alexandru Ionescu +1 [ro]"></textarea>
       el.textContent = text || '';
     }
 
+    /** Links follow the address this page is served from, whichever domain that is. */
     function defaultPublicBase() {
-      const h = window.location.hostname;
-      const isLocal = h === 'localhost' || h === '127.0.0.1' || !h
-        || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
-      // Printed invitations must point at the real site, never at a dev host
-      return isLocal ? 'https://theodor-emma.fr/rsvp/' : new URL('./', window.location.href).toString();
+      return /^https?:$/.test(window.location.protocol)
+        ? new URL('./', window.location.href).toString()
+        : 'https://theodor-emma.fr/rsvp/';
     }
 
     function publicBase() {
@@ -667,10 +679,22 @@ Alexandru Ionescu +1 [ro]"></textarea>
       return 'Declined';
     }
 
+    function namedCount(row, children) {
+      return hostGuests(row).filter(g => !!g.is_child === children).length;
+    }
+
+    function adultsComing(row) {
+      return row.attending_count - row.children_count;
+    }
+
     function guestSummary(row) {
       return (row.guests || [])
-        .map(g => (g.name || '(unnamed)') + (g.source === 'guest' ? ' (+)' : ''))
+        .map(g => (g.name || '(unnamed)') + (g.is_child ? ' (child)' : '') + (g.source === 'guest' ? ' (+)' : ''))
         .join(', ');
+    }
+
+    function mayAdd(row) {
+      return row.extras_are_children ? 'Their children' : row.extra_guests_allowed;
     }
 
     function mealSummary(row) {
@@ -694,6 +718,14 @@ Alexandru Ionescu +1 [ro]"></textarea>
         .join(', ');
     }
 
+    function pizzaSummary(row) {
+      if (!row.pizza_party_invited) return '';
+      return (row.guests || [])
+        .filter(g => g.attending && g.pizza_party)
+        .map(g => g.name || '?')
+        .join(', ');
+    }
+
     function allergySummary(row) {
       return (row.guests || [])
         .filter(g => g.attending && g.allergies)
@@ -706,14 +738,21 @@ Alexandru Ionescu +1 [ro]"></textarea>
     }
 
     // ── Column definitions ───────────────────────────────────────────────────
+    const dateCol = (colId, headerName, field) => ({
+      colId, headerName, field, width: 160, valueFormatter: p => fmtDate(p.value),
+    });
+
     const inviteCols = [
+      { colId: 'actions',   headerName: '', width: ACTIONS_WIDTH, pinned: 'left', sortable: false,
+        filter: false, resizable: false, suppressMovable: true, cellRenderer: actionsRenderer,
+        cellStyle: { display: 'flex', alignItems: 'center', paddingLeft: '8px', paddingRight: '8px' } },
       { colId: 'label',   headerName: 'Addressed to', field: 'display_label', flex: 2, minWidth: 170 },
-      { colId: 'type',    headerName: 'Type',    field: 'invite_type', width: 130,
-        valueFormatter: p => TYPE_LABELS[p.value] || p.value },
+      { colId: 'responsible', headerName: 'Responsible', field: 'responsible', width: 135 },
       { colId: 'people',  headerName: 'People',  field: 'guests', flex: 2, minWidth: 180,
         valueGetter: p => p.data ? guestSummary(p.data) : '' },
-      { colId: 'invited', headerName: 'Invited', field: 'invited_count', width: 100 },
-      { colId: 'mayadd',  headerName: 'May add', field: 'extra_guests_allowed', width: 100 },
+      { colId: 'adults',    headerName: 'Adults named',   width: 140, valueGetter: p => p.data ? namedCount(p.data, false) : '' },
+      { colId: 'kids',      headerName: 'Children named', width: 160, valueGetter: p => p.data ? namedCount(p.data, true) : '' },
+      { colId: 'mayadd',  headerName: 'May add', width: 130, valueGetter: p => p.data ? mayAdd(p.data) : '' },
       { colId: 'status',  headerName: 'Status',  width: 130,
         valueGetter: p => p.data ? statusOf(p.data) : '',
         cellStyle: p => ({
@@ -721,41 +760,49 @@ Alexandru Ionescu +1 [ro]"></textarea>
             : !p.data.responded ? '#888'
             : p.data.attending_count > 0 ? 'var(--green)' : 'var(--red)',
         }) },
-      { colId: 'coming',    headerName: 'Coming',    field: 'attending_count', width: 100 },
-      { colId: 'meals',     headerName: 'Meals',     width: 170, valueGetter: p => p.data ? mealSummary(p.data) : '' },
+      { colId: 'adultsComing', headerName: 'Adults coming', width: 145, valueGetter: p => p.data ? adultsComing(p.data) : '' },
+      { colId: 'children',  headerName: 'Children coming', field: 'children_count', width: 165 },
+      { colId: 'meals',     headerName: 'Diets',     width: 170, valueGetter: p => p.data ? mealSummary(p.data) : '' },
       { colId: 'allergies', headerName: 'Allergies', width: 190, valueGetter: p => p.data ? allergySummary(p.data) : '' },
       { colId: 'choir',     headerName: 'Choir',     width: 170, valueGetter: p => p.data ? choirSummary(p.data) : '' },
       { colId: 'brunch',    headerName: 'Brunch',    width: 170, valueGetter: p => p.data ? brunchSummary(p.data) : '' },
+      { colId: 'pizzaInvited', headerName: 'Pizza invited', field: 'pizza_party_invited', width: 130,
+        valueFormatter: p => p.value ? 'Yes' : '—' },
+      { colId: 'pizza',     headerName: 'Pizza coming', width: 170, valueGetter: p => p.data ? pizzaSummary(p.data) : '' },
       { colId: 'notes',     headerName: 'Comments',  field: 'notes', flex: 2, minWidth: 140 },
       { colId: 'email',     headerName: 'Email',     field: 'email', flex: 2, minWidth: 170 },
       { colId: 'language',  headerName: 'Lang',      field: 'language', width: 100,
         valueFormatter: p => LANG_LABELS[p.value] || p.value },
-      { colId: 'responded', headerName: 'Responded', field: 'responded_at', width: 160, valueFormatter: p => fmtDate(p.value) },
+      dateCol('opened',    'First opened',    'first_opened_at'),
+      dateCol('submitted', 'First submitted', 'first_submitted_at'),
+      dateCol('updated',   'Last submitted',  'last_submitted_at'),
+      { colId: 'changes',   headerName: 'Changes',   field: 'history_count', width: 100 },
       { colId: 'key',       headerName: 'Code',      field: 'key', width: 110 },
       { colId: 'link',      headerName: 'Invite link', flex: 3, minWidth: 220, valueGetter: p => inviteLink(p.data) },
-      { colId: 'actions',   headerName: '', width: 300, pinned: 'right', sortable: false, filter: false,
-        resizable: false, cellRenderer: actionsRenderer },
     ];
 
     const guestCols = [
       { colId: 'name',       headerName: 'Guest',      field: 'name', flex: 2, minWidth: 160 },
       { colId: 'invitation', headerName: 'Invitation', field: 'invitation', flex: 2, minWidth: 160 },
-      { colId: 'type',       headerName: 'Type',       field: 'invite_type', width: 130,
-        valueFormatter: p => TYPE_LABELS[p.value] || p.value },
+      { colId: 'responsible', headerName: 'Responsible', field: 'responsible', width: 135 },
+      { colId: 'age',        headerName: 'Age group',  field: 'is_child', width: 120,
+        valueFormatter: p => p.value ? 'Child' : 'Adult' },
       { colId: 'attending',  headerName: 'Attending',  field: 'attending', width: 120,
         valueFormatter: p => p.value === true ? '✓ Yes' : p.value === false ? '✗ No' : '—',
         cellStyle: p => ({ color: p.value === true ? 'var(--green)' : p.value === false ? 'var(--red)' : '#888' }) },
-      { colId: 'diet',       headerName: 'Meal',       field: 'diet', width: 150,
+      { colId: 'diet',       headerName: 'Diet',       field: 'diet', width: 150,
         valueFormatter: p => DIET_LABELS[p.value] || p.value },
       { colId: 'allergies',  headerName: 'Allergies',  field: 'allergies', flex: 2, minWidth: 150 },
       { colId: 'choir',      headerName: 'Choir',      field: 'choir', width: 100,
         valueFormatter: p => p.value === true ? '♪ Yes' : '—' },
       { colId: 'brunch',     headerName: 'Brunch',     field: 'brunch', width: 100,
         valueFormatter: p => p.value === true ? 'Yes' : '—' },
+      { colId: 'pizza',      headerName: 'Pizza party', field: 'pizza_party', width: 120,
+        valueFormatter: p => p.value === true ? 'Yes' : '—' },
       { colId: 'source',     headerName: 'Added by',   field: 'source', width: 120,
         valueFormatter: p => p.value === 'guest' ? 'The guests' : 'Us' },
       { colId: 'notes',      headerName: 'Comments',   field: 'notes', flex: 2, minWidth: 140 },
-      { colId: 'responded',  headerName: 'Responded',  field: 'responded_at', width: 160, valueFormatter: p => fmtDate(p.value) },
+      dateCol('updated', 'Last submitted', 'last_submitted_at'),
       { colId: 'key',        headerName: 'Code',       field: 'key', width: 110 },
     ];
 
@@ -765,17 +812,14 @@ Alexandru Ionescu +1 [ro]"></textarea>
       if (!p.data) return wrap;
 
       [
-        ['PDF',    'row-btn',        () => exportPdf([p.data]),      false],
-        ['Email',  'row-btn',        () => emailInvite(p.data),      !p.data.email],
-        ['Link',   'row-btn',        () => copyLink(p.data),         false],
-        ['Edit',   'row-btn',        () => openModal('edit', p.data), false],
-        ['Delete', 'row-btn danger', () => deleteInvite(p.data),     false],
-      ].forEach(([text, cls, onClick, disabled]) => {
+        ['PDF',    'row-btn',        () => exportPdf([p.data])],
+        ['Link',   'row-btn',        () => copyLink(p.data)],
+        ['Edit',   'row-btn',        () => openModal('edit', p.data)],
+        ['Delete', 'row-btn danger', () => deleteInvite(p.data)],
+      ].forEach(([text, cls, onClick]) => {
         const btn = document.createElement('button');
         btn.className = cls;
         btn.textContent = text;
-        btn.disabled = disabled;
-        if (disabled) btn.title = 'No email address on this invitation';
         btn.addEventListener('click', onClick);
         wrap.appendChild(btn);
       });
@@ -788,15 +832,17 @@ Alexandru Ionescu +1 [ro]"></textarea>
       rows.forEach(row => (row.guests || []).forEach(g => out.push({
         name:         g.name,
         invitation:   row.display_label,
-        invite_type:  row.invite_type,
+        responsible:  row.responsible,
+        is_child:     g.is_child === true,
         attending:    g.attending,
         diet:         g.diet,
         allergies:    g.allergies,
         choir:        g.choir === true,
         brunch:       g.brunch === true,
+        pizza_party:  g.pizza_party === true,
         source:       g.source,
         notes:        row.notes,
-        responded_at: row.responded_at,
+        last_submitted_at: row.last_submitted_at,
         key:          row.key,
       })));
       return out;
@@ -811,6 +857,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
         columnDefs: tab === 'invites' ? inviteCols : guestCols,
         rowData:    currentRows(),
         defaultColDef: { sortable: true, filter: true, resizable: true },
+        // Invitations carry two rows of buttons
+        getRowHeight: () => (tab === 'invites' ? INVITE_ROW_HEIGHT : undefined),
         enableCellTextSelection: true,
         ensureDomOrder: true,
       };
@@ -845,12 +893,15 @@ Alexandru Ionescu +1 [ro]"></textarea>
         stat('Responded',    responded),
         stat('Awaiting',     rows.length - responded),
         stat('Coming',       attending.length),
+        stat('Adults coming',   attending.filter(g => !g.is_child).length),
+        stat('Children coming', attending.filter(g => g.is_child).length),
         stat('Declined',     guests.filter(g => g.attending === false).length),
         stat('Vegetarian',   attending.filter(g => g.diet === 'vegetarian').length),
         stat('Vegan',        attending.filter(g => g.diet === 'vegan').length),
         stat('Allergies',    attending.filter(g => g.allergies).length),
         stat('Choir',        attending.filter(g => g.choir).length),
         stat('Brunch',       attending.filter(g => g.brunch).length),
+        stat('Pizza party',  attending.filter(g => g.pizza_party).length),
       ].join('');
     }
 
@@ -907,7 +958,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
 
     /** Invitations from an older API have no guest list — the dashboard needs one. */
     function looksOutdated(rows) {
-      return rows.some(r => !Array.isArray(r.guests) || !r.invite_type);
+      return rows.some(r => !Array.isArray(r.guests)
+        || r.guests.some(g => typeof g.is_child !== 'boolean'));
     }
 
     async function refresh() {
@@ -1002,27 +1054,52 @@ Alexandru Ionescu +1 [ro]"></textarea>
     });
 
     // ── Create / edit invitation ─────────────────────────────────────────────
-    /** Guards against a row whose type this page does not know (e.g. from an older API). */
-    function safeType(value) {
-      return TYPE_NAMES[value] ? value : 'single';
+    function addGuestRow(guest) {
+      const row = document.createElement('div');
+      row.className = 'guest-editor-row';
+
+      const name = document.createElement('input');
+      name.type        = 'text';
+      name.className   = 'guest-editor-name';
+      name.placeholder = 'Full name';
+      name.maxLength   = 99;
+      name.spellcheck  = false;
+      name.value       = guest ? guest.name : '';
+
+      const label = document.createElement('label');
+      label.className = 'guest-editor-child';
+      const child = document.createElement('input');
+      child.type    = 'checkbox';
+      child.checked = !!(guest && guest.is_child);
+      label.append(child, ' Child');
+
+      const remove = document.createElement('button');
+      remove.type        = 'button';
+      remove.className   = 'guest-editor-remove';
+      remove.textContent = '×';
+      remove.title       = 'Remove';
+      remove.setAttribute('aria-label', 'Remove');
+      remove.addEventListener('click', () => {
+        row.remove();
+        if (!$('f-guests').children.length) addGuestRow();
+      });
+
+      row.append(name, label, remove);
+      $('f-guests').appendChild(row);
+      return name;
     }
 
-    function namesHint(type) {
-      const [lo, hi] = TYPE_NAMES[safeType(type)];
-      if (lo === hi) return lo === 1 ? 'One name.' : `${lo} names, one per line.`;
-      return `Between ${lo} and ${hi} names, one per line.`;
+    function responsibleNames() {
+      return [...new Set(allRows.map(r => r.responsible).filter(Boolean))].sort();
     }
 
-    function syncModalType() {
-      const type = safeType($('f-type').value);
-      const [elo, ehi] = TYPE_EXTRA[type];
-      $('f-names-hint').textContent = namesHint(type);
-      $('f-extra-field').hidden = elo === ehi;      // fixed by the type → nothing to choose
-      const extra = $('f-extra');
-      extra.min = elo;
-      extra.max = ehi;
-      if (elo === ehi) extra.value = elo;
-      else extra.value = Math.max(elo, Math.min(ehi, Number(extra.value) || 0));
+    function modalGuests() {
+      return [...$('f-guests').children]
+        .map(row => ({
+          name:     row.querySelector('.guest-editor-name').value.trim(),
+          is_child: row.querySelector('input[type="checkbox"]').checked,
+        }))
+        .filter(g => g.name);
     }
 
     function openModal(mode, row) {
@@ -1031,23 +1108,34 @@ Alexandru Ionescu +1 [ro]"></textarea>
 
       $('modal-title').textContent = mode === 'edit' ? 'Edit invitation' : 'New invitation';
       $('modal-msg').textContent   = '';
-      $('f-type').value     = safeType(row && row.invite_type);
-      $('f-names').value    = row ? hostGuests(row).map(g => g.name).join('\n') : '';
+      $('f-guests').innerHTML = '';
+      (row ? hostGuests(row) : [null]).forEach(addGuestRow);
       $('f-label').value    = row ? (row.label || '') : '';
       $('f-email').value    = row ? (row.email || '') : '';
+      $('f-responsible').value = row ? (row.responsible || '') : '';
+      $('f-pizza').checked  = !!(row && row.pizza_party_invited);
+      $('responsible-names').replaceChildren(...responsibleNames().map(name => {
+        const option = document.createElement('option');
+        option.value = name;
+        return option;
+      }));
       $('f-language').value = (row && LANG_LABELS[row.language]) ? row.language : 'en';
-      $('f-extra').value    = (row && row.extra_guests_allowed) || 0;
-      syncModalType();
+      $('f-children').checked = !!(row && row.extras_are_children);
+      $('f-extra').value    = (row && !row.extras_are_children && row.extra_guests_allowed) || 0;
+      $('f-extra-field').hidden = $('f-children').checked;
 
       $('invite-modal').hidden = false;
-      $('f-names').focus();
+      $('f-guests').querySelector('input').focus();
     }
 
     function closeModal() { $('invite-modal').hidden = true; }
 
     $('new-invite-btn').addEventListener('click', () => openModal('create'));
     $('modal-cancel').addEventListener('click', closeModal);
-    $('f-type').addEventListener('change', syncModalType);
+    $('f-children').addEventListener('change', () => {
+      $('f-extra-field').hidden = $('f-children').checked;
+    });
+    $('f-add-guest').addEventListener('click', () => addGuestRow().focus());
     $('invite-modal').addEventListener('click', e => {
       if (e.target === $('invite-modal')) closeModal();
     });
@@ -1058,23 +1146,29 @@ Alexandru Ionescu +1 [ro]"></textarea>
     });
 
     async function saveModal() {
-      const type  = safeType($('f-type').value);
-      const names = $('f-names').value.split('\n').map(n => n.trim()).filter(Boolean);
-      const [lo, hi] = TYPE_NAMES[type];
-      const errEl = $('modal-msg');
+      const guests = modalGuests();
+      const forChildren = $('f-children').checked;
+      const extra  = forChildren ? 0 : Number($('f-extra').value) || 0;
+      const errEl  = $('modal-msg');
 
-      if (names.length < lo || names.length > hi) {
-        errEl.textContent = 'This kind of invitation needs ' + namesHint(type).toLowerCase();
+      if (guests.length < 1 || guests.length > MAX_NAMED) {
+        errEl.textContent = `An invitation needs between 1 and ${MAX_NAMED} names.`;
+        return;
+      }
+      if (!Number.isInteger(extra) || extra < 0 || extra > MAX_EXTRA) {
+        errEl.textContent = `Extra guests must be between 0 and ${MAX_EXTRA}.`;
         return;
       }
 
       const body = {
-        invite_type:          type,
-        guest_names:          names,
+        guests,
         label:                $('f-label').value.trim(),
         email:                $('f-email').value.trim(),
+        responsible:          $('f-responsible').value.trim(),
+        pizza_party_invited:  $('f-pizza').checked,
         language:             $('f-language').value,
-        extra_guests_allowed: Number($('f-extra').value) || 0,
+        extra_guests_allowed: extra,
+        extras_are_children:  forChildren,
       };
 
       const btn = $('modal-save');
@@ -1127,39 +1221,26 @@ Alexandru Ionescu +1 [ro]"></textarea>
       }
     }
 
-    // ── Email ────────────────────────────────────────────────────────────────
-    /** Hands the draft to the mail client. Its own function so tests can watch it. */
-    function openMailto(url) { window.location.href = url; }
+    // ── Adding a pasted list ─────────────────────────────────────────────────
+    const CHILD_MARK = /\s*\((?:child|enfant|copil)\)$/i;
 
-    /**
-     * mailto: cannot carry an attachment — no mail client accepts one from a
-     * link. So we save the PDF and open a message that stands on its own.
-     */
-    async function emailInvite(row) {
-      if (!row || !row.email) {
-        msg('This invitation has no email address — add one with Edit.', true);
-        return;
-      }
-
-      await exportPdf([row]);
-
-      const draft = window.InvitePDF.emailDraft(row, {
-        lang:    $('pdf-lang').value || null,
-        baseUrl: publicBase(),
-      });
-      openMailto(draft.mailto);
-      msg(`Draft to ${row.email} opened — attach the PDF that was just saved.`);
+    function headCount(guests) {
+      const children = guests.filter(g => g.is_child).length;
+      const adults   = guests.length - children;
+      return [
+        adults   ? `${adults} ${adults === 1 ? 'adult' : 'adults'}` : '',
+        children ? `${children} ${children === 1 ? 'child' : 'children'}` : '',
+      ].filter(Boolean).join(', ');
     }
 
-    // ── Adding a pasted list ─────────────────────────────────────────────────
     /**
      * One line per invitation:
-     *   Famille Duval: Paul Duval, Sophie Duval +2 [fr] <duval@example.com>
+     *   Famille Duval: Paul Duval, Léa Duval (child) +2 [fr] <duval@example.com>
      * Everything but the names is optional.
      */
     function parseBulkLine(line) {
       let rest = line.trim();
-      const entry = { label: '', names: [], extra: 0, language: 'en', email: '', error: '' };
+      const entry = { label: '', responsible: '', guests: [], extra: 0, language: 'en', email: '', error: '' };
       if (!rest || rest.startsWith('#')) return null;          // blank or a comment
 
       const email = rest.match(/<([^>]*)>/);
@@ -1168,11 +1249,29 @@ Alexandru Ionescu +1 [ro]"></textarea>
         rest = rest.replace(email[0], ' ');
       }
 
+      const responsible = rest.match(/\{([^}]*)\}/);
+      if (responsible) {
+        entry.responsible = responsible[1].trim();
+        rest = rest.replace(responsible[0], ' ');
+      }
+
       const lang = rest.match(/\[([a-zA-Z]{2})\]/);
       if (lang) {
         entry.language = lang[1].toLowerCase();
         rest = rest.replace(lang[0], ' ');
         if (!LANG_LABELS[entry.language]) entry.error = `unknown language "${lang[1]}"`;
+      }
+
+      const pizza = rest.match(/\+\s*pizza\b/i);
+      if (pizza) {
+        entry.pizza = true;
+        rest = rest.replace(pizza[0], ' ');
+      }
+
+      const children = rest.match(/\+\s*(?:children|enfants|copii)\b/i);
+      if (children) {
+        entry.children = true;
+        rest = rest.replace(children[0], ' ');
       }
 
       const extra = rest.match(/\+\s*(\d+)/);
@@ -1187,23 +1286,23 @@ Alexandru Ionescu +1 [ro]"></textarea>
         rest = rest.slice(colon + 1);
       }
 
-      entry.names = rest.split(',').map(n => n.trim().replace(/\s+/g, ' ')).filter(Boolean);
+      entry.guests = rest.split(',')
+        .map(n => n.trim().replace(/\s+/g, ' '))
+        .filter(Boolean)
+        .map(n => ({
+          name:     n.replace(CHILD_MARK, '').trim(),
+          is_child: CHILD_MARK.test(n),
+        }))
+        .filter(g => g.name);
 
-      if (!entry.names.length) entry.error = entry.error || 'no name';
+      if (!entry.guests.length) entry.error = entry.error || 'no name';
       if (entry.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email)) {
         entry.error = entry.error || `"${entry.email}" is not an email address`;
       }
 
-      // Shape follows the head count, the way the invitation types are defined
-      if (entry.names.length === 1 && entry.extra === 1)      entry.invite_type = 'plus_one';
-      else if (entry.names.length === 1 && entry.extra === 0) entry.invite_type = 'single';
-      else if (entry.names.length === 2 && entry.extra === 0) entry.invite_type = 'couple';
-      else                                                    entry.invite_type = 'family';
-
-      const [lo, hi] = TYPE_NAMES[entry.invite_type];
-      if (entry.names.length > hi) entry.error = entry.error || `too many names (max ${hi})`;
-      const [, ehi] = TYPE_EXTRA[entry.invite_type];
-      if (entry.extra > ehi) entry.error = entry.error || `at most +${ehi} extra guests`;
+      if (entry.guests.length > MAX_NAMED) entry.error = entry.error || `too many names (max ${MAX_NAMED})`;
+      if (entry.children && entry.extra) entry.error = entry.error || 'use either +children or a number';
+      if (entry.extra > MAX_EXTRA) entry.error = entry.error || `at most +${MAX_EXTRA} extra guests`;
 
       return entry;
     }
@@ -1218,7 +1317,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
       host.innerHTML = '';
 
       const bad = entries.filter(e => e.error).length;
-      const people = entries.reduce((n, e) => n + e.names.length, 0);
+      const people = entries.reduce((n, e) => n + e.guests.length, 0);
 
       if (entries.length) {
         const summary = document.createElement('p');
@@ -1235,20 +1334,23 @@ Alexandru Ionescu +1 [ro]"></textarea>
 
         const type = document.createElement('span');
         type.className = 'bulk-row-type';
-        type.textContent = entry.error ? '—' : TYPE_LABELS[entry.invite_type];
+        type.textContent = entry.error ? '—' : headCount(entry.guests);
 
         const names = document.createElement('span');
         names.className = 'bulk-row-names';
         names.textContent = entry.error
           ? entry.error
-          : (entry.label ? entry.label + ' — ' : '') + entry.names.join(', ');
+          : (entry.label ? entry.label + ' — ' : '')
+            + entry.guests.map(g => g.name + (g.is_child ? ' (child)' : '')).join(', ');
 
         const meta = document.createElement('span');
         meta.className = 'bulk-row-meta';
         meta.textContent = [
-          entry.extra ? '+' + entry.extra : '',
+          entry.children ? '+ children' : entry.extra ? '+' + entry.extra : '',
           LANG_LABELS[entry.language] || entry.language,
           entry.email,
+          entry.responsible,
+          entry.pizza ? 'pizza party' : '',
         ].filter(Boolean).join(' · ');
 
         row.append(type, names, meta);
@@ -1280,12 +1382,14 @@ Alexandru Ionescu +1 [ro]"></textarea>
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             invites: entries.map(e => ({
-              invite_type:          e.invite_type,
-              guest_names:          e.names,
+              guests:               e.guests,
               label:                e.label,
               language:             e.language,
               email:                e.email,
+              responsible:          e.responsible,
+              pizza_party_invited:  !!e.pizza,
               extra_guests_allowed: e.extra,
+              extras_are_children:  !!e.children,
             })),
           }),
         });
@@ -1325,22 +1429,31 @@ Alexandru Ionescu +1 [ro]"></textarea>
       }
     });
 
+    const exportDate = value => (value ? new Date(value).toLocaleString() : '');
+
     const INVITE_EXPORT_COLS = [
       ['Addressed to', r => r.display_label],
-      ['Type',         r => TYPE_LABELS[r.invite_type] || r.invite_type],
+      ['Responsible',  r => r.responsible || ''],
       ['People',       r => guestSummary(r)],
-      ['Invited',      r => r.invited_count],
-      ['May add',      r => r.extra_guests_allowed],
+      ['Adults named',   r => namedCount(r, false)],
+      ['Children named', r => namedCount(r, true)],
+      ['May add',      r => mayAdd(r)],
       ['Status',       r => statusOf(r)],
-      ['Coming',       r => r.attending_count],
-      ['Meals',        r => mealSummary(r)],
+      ['Adults coming',   r => adultsComing(r)],
+      ['Children coming', r => r.children_count],
+      ['Diets',        r => mealSummary(r)],
       ['Allergies',    r => allergySummary(r)],
       ['Choir',        r => choirSummary(r)],
       ['Brunch',       r => brunchSummary(r)],
+      ['Pizza invited', r => r.pizza_party_invited ? 'Yes' : ''],
+      ['Pizza coming', r => pizzaSummary(r)],
       ['Comments',     r => r.notes || ''],
       ['Email',        r => r.email || ''],
       ['Language',     r => LANG_LABELS[r.language] || r.language],
-      ['Responded',    r => r.responded_at ? new Date(r.responded_at).toLocaleString() : ''],
+      ['First opened',    r => exportDate(r.first_opened_at)],
+      ['First submitted', r => exportDate(r.first_submitted_at)],
+      ['Last submitted',  r => exportDate(r.last_submitted_at)],
+      ['Changes',      r => r.history_count],
       ['Code',         r => r.key],
       ['Invite link',  r => inviteLink(r)],
     ];
@@ -1348,15 +1461,17 @@ Alexandru Ionescu +1 [ro]"></textarea>
     const GUEST_EXPORT_COLS = [
       ['Guest',      g => g.name],
       ['Invitation', g => g.invitation],
-      ['Type',       g => TYPE_LABELS[g.invite_type] || g.invite_type],
+      ['Responsible', g => g.responsible || ''],
+      ['Age group',  g => g.is_child ? 'Child' : 'Adult'],
       ['Attending',  g => g.attending === true ? 'Yes' : g.attending === false ? 'No' : ''],
-      ['Meal',       g => DIET_LABELS[g.diet] || g.diet],
+      ['Diet',       g => DIET_LABELS[g.diet] || g.diet],
       ['Allergies',  g => g.allergies || ''],
       ['Choir',      g => g.choir ? 'Yes' : ''],
       ['Brunch',     g => g.brunch ? 'Yes' : ''],
+      ['Pizza party', g => g.pizza_party ? 'Yes' : ''],
       ['Added by',   g => g.source === 'guest' ? 'The guests' : 'Us'],
       ['Comments',   g => g.notes || ''],
-      ['Responded',  g => g.responded_at ? new Date(g.responded_at).toLocaleString() : ''],
+      ['Last submitted', g => exportDate(g.last_submitted_at)],
       ['Code',       g => g.key],
     ];
 

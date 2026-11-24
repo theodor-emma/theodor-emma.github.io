@@ -1,7 +1,8 @@
 // Invitation → PDF, for the admin dashboard.
 //
-// Each invitation becomes one A5 page that mirrors the website's card, plus a
-// QR code and the short link to the RSVP page in the invitees' language.
+// Each invitation becomes one A5 page that mirrors the RSVP page: the castle
+// drawing as a border around the cream card, plus a QR code and the short link
+// to the RSVP page in the invitees' language.
 //
 // Needs (loaded by admin.html): jsPDF, html2canvas, qrcode.
 
@@ -16,39 +17,39 @@ window.InvitePDF = (function () {
       eyebrow:      'Wedding Invitation',
       addressed:    'We joyfully invite',
       date:         'Saturday, 7 August 2027',
-      dateLabel:    'The wedding of',
-      ceremony:     { text: 'Ceremony · Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
-      reception:    { text: 'Reception · Château de Beauvoir, Bourbonnais, France', url: CHATEAU_URL },
+      ceremony:     { label: 'Ceremony', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
+      reception:    { label: 'Reception', place: 'Château de Beauvoir, Bourbonnais, France', url: CHATEAU_URL },
       rsvpTitle:    'Please reply',
       rsvpHint:     'Scan the code, or visit',
       codeLabel:    'Invitation code',
       plusOne:      'and the guest of your choice',
+      children:     'and your children',
       extras:       n => 'and up to ' + NUMBERS.en[n] + ' ' + (n === 1 ? 'guest' : 'guests') + ' of your choice',
     },
     fr: {
-      eyebrow:      'Faire-part de Mariage',
+      eyebrow:      'Invitation au mariage',
       addressed:    'Nous avons la joie d’inviter',
       date:         'Le samedi 7 août 2027',
-      dateLabel:    'Mariage de',
-      ceremony:     { text: 'Cérémonie · Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
-      reception:    { text: 'Réception · Château de Beauvoir, Bourbonnais, France', url: CHATEAU_URL },
+      ceremony:     { label: 'Cérémonie', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
+      reception:    { label: 'Réception', place: 'Château de Beauvoir, Bourbonnais, France', url: CHATEAU_URL },
       rsvpTitle:    'Réponse souhaitée',
       rsvpHint:     'Scannez le code, ou rendez-vous sur',
       codeLabel:    'Code d’invitation',
       plusOne:      'et la personne de votre choix',
+      children:     'et vos enfants',
       extras:       n => 'et jusqu’à ' + NUMBERS.fr[n] + ' personne' + (n === 1 ? '' : 's') + ' de votre choix',
     },
     ro: {
       eyebrow:      'Invitație de Nuntă',
       addressed:    'Avem bucuria de a invita',
       date:         'Sâmbătă, 7 august 2027',
-      dateLabel:    'Nunta lui',
-      ceremony:     { text: 'Ceremonia · Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
-      reception:    { text: 'Recepția · Château de Beauvoir, Bourbonnais, Franța', url: CHATEAU_URL },
+      ceremony:     { label: 'Ceremonia', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
+      reception:    { label: 'Recepția', place: 'Château de Beauvoir, Bourbonnais, Franța', url: CHATEAU_URL },
       rsvpTitle:    'Vă rugăm să confirmați',
       rsvpHint:     'Scanați codul sau accesați',
       codeLabel:    'Codul invitației',
       plusOne:      'și persoana pe care o doriți',
+      children:     'și copiii dumneavoastră',
       extras:       n => 'și încă ' + NUMBERS.ro[n] + ' ' + (n === 1 ? 'persoană' : 'persoane') + ' la alegerea dumneavoastră',
     },
   };
@@ -58,65 +59,6 @@ window.InvitePDF = (function () {
     en: [ '', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight' ],
     fr: [ '', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit' ],
     ro: [ '', 'o', 'două', 'trei', 'patru', 'cinci', 'șase', 'șapte', 'opt' ],
-  };
-
-  // What the Email button pre-writes. mailto: cannot carry an attachment, so the
-  // message stands on its own: the personal link and code are in the body.
-  const EMAIL = {
-    en: {
-      subject: 'Emma & Theodor — our wedding on 7 August 2027',
-      body: (to, url, key) => [
-        `Dear ${to},`,
-        '',
-        'We would be delighted to have you with us on Saturday 7 August 2027,',
-        'at the Église Saint-Joseph in Dompierre-sur-Besbre and then at the',
-        'Château de Beauvoir. Our invitation is attached.',
-        '',
-        'Please let us know whether you can join us:',
-        url,
-        '',
-        `Your invitation code is ${key}.`,
-        '',
-        'With love,',
-        'Emma & Theodor',
-      ].join('\r\n'),
-    },
-    fr: {
-      subject: 'Emma & Theodor — notre mariage le 7 août 2027',
-      body: (to, url, key) => [
-        `Cher/Chère ${to},`,
-        '',
-        'Nous serions très heureux de vous compter parmi nous le samedi 7 août 2027,',
-        'à l’Église Saint-Joseph de Dompierre-sur-Besbre puis au Château de Beauvoir.',
-        'Vous trouverez notre faire-part en pièce jointe.',
-        '',
-        'Merci de nous indiquer si vous pourrez être des nôtres :',
-        url,
-        '',
-        `Votre code d’invitation est ${key}.`,
-        '',
-        'Avec toute notre affection,',
-        'Emma & Theodor',
-      ].join('\r\n'),
-    },
-    ro: {
-      subject: 'Emma & Theodor — nunta noastră, 7 august 2027',
-      body: (to, url, key) => [
-        `Dragă ${to},`,
-        '',
-        'Ne-ar face mare bucurie să fiți alături de noi sâmbătă, 7 august 2027,',
-        'la Église Saint-Joseph din Dompierre-sur-Besbre și apoi la Château de Beauvoir.',
-        'Invitația noastră este atașată.',
-        '',
-        'Vă rugăm să ne spuneți dacă puteți veni:',
-        url,
-        '',
-        `Codul invitației dumneavoastră este ${key}.`,
-        '',
-        'Cu drag,',
-        'Emma & Theodor',
-      ].join('\r\n'),
-    },
   };
 
   // ── Links ──────────────────────────────────────────────────────────────────
@@ -170,13 +112,55 @@ window.InvitePDF = (function () {
   }
 
   function extraNote(invite, s) {
+    if (invite.extras_are_children) return s.children;
     const allowed = invite.extra_guests_allowed || 0;
     if (!allowed) return '';
-    if (invite.invite_type === 'plus_one') return s.plusOne;
+    if (allowed === 1 && hostGuestNames(invite).length === 1) return s.plusOne;
     return s.extras(allowed);
   }
 
-  /** Build the invitation card element. `qrDataUrl` may be null (no QR drawn). */
+  let dividerImage = null;
+
+  /**
+   * The rule with its star, drawn once on a canvas: laid out from separate
+   * elements, html2canvas rounds each one differently and they drift apart.
+   */
+  function drawDivider() {
+    const canvas = document.createElement('canvas');
+    canvas.width  = 1040;     // 260 × 16 px, at four times the size for print
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#d4b37a';
+    ctx.fillRect(0, 30, 456, 4);
+    ctx.fillRect(584, 30, 456, 4);
+
+    // The star from the RSVP page, centred on the line
+    ctx.fillStyle = '#b8975a';
+    ctx.translate(488, 0);
+    ctx.scale(64 / 24, 64 / 24);
+    ctx.fill(new Path2D('M12 0Q13.8 10.2 24 12Q13.8 13.8 12 24Q10.2 13.8 0 12Q10.2 10.2 12 0Z'));
+    return canvas.toDataURL('image/png');
+  }
+
+  function divider() {
+    dividerImage = dividerImage || drawDivider();
+    const line = document.createElement('img');
+    line.className = 'ic-divider';
+    line.src = dividerImage;
+    line.alt = '';
+    return line;
+  }
+
+  /** Easier to read aloud and to copy; the RSVP page ignores the space. */
+  function printedCode(key) {
+    return String(key).replace(/^(.{4})(.{4})$/, '$1 $2');
+  }
+
+  /**
+   * Build the invitation card element.
+   * `qrDataUrl` and `backdrop` may be null (nothing is drawn for them).
+   */
   function buildCard(invite, opts) {
     const o    = opts || {};
     const lang = langOf(invite, o.lang);
@@ -184,46 +168,56 @@ window.InvitePDF = (function () {
 
     const card = el('div', 'invite-card');
     card.setAttribute('lang', lang);
-    card.appendChild(el('div', 'ic-frame'));
-    ['tl', 'tr', 'bl', 'br'].forEach(c => card.appendChild(el('span', 'ic-corner ' + c)));
+    if (o.backdrop) {
+      const img = document.createElement('img');
+      img.className = 'ic-backdrop';
+      img.src = o.backdrop;
+      img.alt = '';
+      card.appendChild(img);
+    }
 
-    card.appendChild(el('p', 'ic-eyebrow', s.eyebrow));
-    card.appendChild(el('div', 'ic-divider', '✦'));
+    const panel = el('div', 'ic-panel');
+    panel.appendChild(el('div', 'ic-frame'));
+    ['tl', 'tr', 'bl', 'br'].forEach(c => panel.appendChild(el('span', 'ic-corner ' + c)));
 
-    card.appendChild(el('p', 'ic-label', s.dateLabel));
+    panel.appendChild(el('p', 'ic-eyebrow', s.eyebrow));
     const names = el('p', 'ic-names');
     names.appendChild(document.createTextNode('Emma Chirlomez'));
     names.appendChild(el('span', 'ic-amp', '&'));
     names.appendChild(document.createTextNode('Theodor Moroianu'));
-    card.appendChild(names);
+    panel.appendChild(names);
+    panel.appendChild(el('p', 'ic-date', s.date));
 
-    card.appendChild(el('div', 'ic-divider', '✦'));
-    card.appendChild(el('div', 'ic-spacer'));
+    [s.ceremony, s.reception].forEach(venue => {
+      const line = el('p', 'ic-venue');
+      line.appendChild(el('span', 'ic-venue-label', venue.label));
+      const place = el('span', 'ic-venue-place', venue.place);
+      // Picked up after rasterising and turned into a PDF link annotation
+      place.dataset.pdfLink = venue.url;
+      line.appendChild(place);
+      panel.appendChild(line);
+    });
 
-    card.appendChild(el('p', 'ic-label', s.addressed));
-    card.appendChild(el('p', 'ic-addressed', addressee(invite)));
+    // Equal free space on both sides of each divider puts it midway
+    panel.appendChild(el('div', 'ic-spacer'));
+    panel.appendChild(divider());
+    panel.appendChild(el('div', 'ic-spacer'));
+
+    panel.appendChild(el('p', 'ic-label', s.addressed));
+    panel.appendChild(el('p', 'ic-addressed', addressee(invite)));
 
     const listed = hostGuestNames(invite);
     if (invite.label && listed.length) {
       const list = el('div', 'ic-guest-list');
       listed.forEach(name => list.appendChild(el('p', 'ic-guest-name', name)));
-      card.appendChild(list);
+      panel.appendChild(list);
     }
     const note = extraNote(invite, s);
-    if (note) card.appendChild(el('p', 'ic-extra-note', note));
+    if (note) panel.appendChild(el('p', 'ic-extra-note', note));
 
-    const details = el('div', 'ic-details');
-    details.appendChild(el('p', 'ic-detail-value', s.date));
-    [s.ceremony, s.reception].forEach(venue => {
-      const line = el('p', 'ic-detail-value', venue.text);
-      // Picked up after rasterising and turned into a PDF link annotation
-      line.dataset.pdfLink = venue.url;
-      details.appendChild(line);
-    });
-    card.appendChild(details);
-
-    card.appendChild(el('div', 'ic-spacer'));
-    card.appendChild(el('div', 'ic-divider', '✦'));
+    panel.appendChild(el('div', 'ic-spacer'));
+    panel.appendChild(divider());
+    panel.appendChild(el('div', 'ic-spacer'));
 
     const rsvp = el('div', 'ic-rsvp');
     rsvp.dataset.pdfLink = rsvpUrl(invite.key, lang, o.baseUrl);
@@ -239,35 +233,12 @@ window.InvitePDF = (function () {
     text.appendChild(el('p', 'ic-rsvp-hint', s.rsvpHint));
     text.appendChild(el('p', 'ic-rsvp-url', prettyBase(o.baseUrl)));
     text.appendChild(el('p', 'ic-label', s.codeLabel));
-    text.appendChild(el('p', 'ic-code', invite.key));
+    text.appendChild(el('p', 'ic-code', printedCode(invite.key)));
     rsvp.appendChild(text);
-    card.appendChild(rsvp);
+    panel.appendChild(rsvp);
 
+    card.appendChild(panel);
     return card;
-  }
-
-  /**
-   * A ready-to-send message for one invitation.
-   * Returns { subject, body, mailto } — no attachment: mailto: has no way to
-   * carry one, so the caller saves the PDF for the sender to attach.
-   */
-  function emailDraft(invite, opts) {
-    const o    = opts || {};
-    const lang = langOf(invite, o.lang);
-    const text = EMAIL[lang];
-    const url  = rsvpUrl(invite.key, lang, o.baseUrl);
-
-    const subject = text.subject;
-    const body    = text.body(addressee(invite), url, invite.key);
-    const to      = (invite.email || '').trim();
-
-    return {
-      subject,
-      body,
-      mailto: 'mailto:' + encodeURIComponent(to)
-        + '?subject=' + encodeURIComponent(subject)
-        + '&body=' + encodeURIComponent(body),
-    };
   }
 
   // ── Rendering ──────────────────────────────────────────────────────────────
@@ -287,6 +258,37 @@ window.InvitePDF = (function () {
       errorCorrectionLevel: 'M',
       color: { dark: '#2c2416ff', light: '#faf6efff' },
     });
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not load ' + src));
+      img.src = src;
+    });
+  }
+
+  /**
+   * The castle drawing cropped to the page and faded onto the cream, as behind
+   * the RSVP card. Prepared once: the full image is far too big to redraw per page.
+   */
+  async function makeBackdrop() {
+    const photo  = await loadImage(new URL('../chateau.jpeg', document.baseURI).href);
+    const canvas = document.createElement('canvas');
+    canvas.width  = 1440;
+    canvas.height = 2042;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#faf6ef';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Full height, centred on the château, which sits right of the middle
+    const cropW = photo.naturalHeight * canvas.width / canvas.height;
+    const left  = Math.min(photo.naturalWidth - cropW,
+                           Math.max(0, photo.naturalWidth * 0.68 - cropW / 2));
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(photo, left, 0, cropW, photo.naturalHeight, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
   }
 
   function stage() {
@@ -316,28 +318,30 @@ window.InvitePDF = (function () {
     return `invitation-${slug(addressee(invite))}-${invite.key}.pdf`;
   }
 
-  /** Room left between the last block and the card's bottom padding, in px. */
+  /** Room left between the last block and the panel's bottom padding, in px. */
   function contentSlack(card) {
-    const box  = card.getBoundingClientRect();
-    const last = card.querySelector('.ic-rsvp').getBoundingClientRect();
-    return box.bottom - parseFloat(getComputedStyle(card).paddingBottom) - last.bottom;
+    const panel = card.querySelector('.ic-panel');
+    const box   = panel.getBoundingClientRect();
+    const last  = panel.querySelector('.ic-rsvp').getBoundingClientRect();
+    return box.bottom - parseFloat(getComputedStyle(panel).paddingBottom) - last.bottom;
   }
 
-  /** A household of ten would run off the page — tighten it up until it fits. */
+  /** A household of twelve would run off the page — tighten it up until it fits. */
   function fitCard(card) {
     const list = card.querySelector('.ic-guest-list');
     if (list) {
-      for (let size = 16; size >= 10 && contentSlack(card) < 0; size--) {
+      for (let size = 17; size >= 11 && contentSlack(card) < 0; size--) {
         list.style.fontSize = size + 'px';
-        if (size <= 14) list.style.gap = '1px';
+        if (size <= 14) list.style.gap = '0';
       }
     }
-    const details = card.querySelector('.ic-details');
-    if (details) {
-      for (let gap = 14; gap >= 6 && contentSlack(card) < 0; gap -= 2) {
-        details.style.gap = gap + 'px';
-        details.style.marginTop = (gap + 6) + 'px';
-      }
+    const addressed = card.querySelector('.ic-addressed');
+    for (let size = 27; size >= 19 && contentSlack(card) < 0; size--) {
+      addressed.style.fontSize = size + 'px';
+    }
+    const names = card.querySelector('.ic-names');
+    for (let size = 40; size >= 30 && contentSlack(card) < 0; size -= 2) {
+      names.style.fontSize = size + 'px';
     }
   }
 
@@ -376,6 +380,7 @@ window.InvitePDF = (function () {
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a5', orientation: 'portrait' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
+    const backdrop = await makeBackdrop();
 
     try {
       for (let i = 0; i < invites.length; i++) {
@@ -384,7 +389,7 @@ window.InvitePDF = (function () {
         const url    = rsvpUrl(invite.key, lang, o.baseUrl);
         const qr     = await qrFor(url);
 
-        const card = buildCard(invite, { lang, baseUrl: o.baseUrl, qrDataUrl: qr });
+        const card = buildCard(invite, { lang, baseUrl: o.baseUrl, qrDataUrl: qr, backdrop });
         host.innerHTML = '';
         host.appendChild(card);
         fitCard(card);              // needs layout, so only once it is on the page
@@ -398,7 +403,7 @@ window.InvitePDF = (function () {
         });
 
         if (i > 0) doc.addPage();
-        doc.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, pageW, pageH);
+        doc.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, pageW, pageH);
         addLinks(doc, card, pageW, pageH);
 
         if (o.onProgress) o.onProgress(i + 1, invites.length);
@@ -419,7 +424,7 @@ window.InvitePDF = (function () {
   }
 
   return {
-    LANGUAGES, STRINGS, EMAIL, buildCard, fitCard, renderPdf, download, fileNameFor, emailDraft,
+    LANGUAGES, STRINGS, buildCard, fitCard, renderPdf, download, fileNameFor,
     rsvpUrl, prettyUrl, prettyBase, addressee,
   };
 })();

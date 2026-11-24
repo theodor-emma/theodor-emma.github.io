@@ -196,7 +196,7 @@ function buildMap() {
   map.fitBounds(frame, { padding: [24, 24] });
 }
 
-// ── Copy buttons (bank details) ──
+// ── Copy buttons (bank details, filled in once they are fetched) ──
 
 document.querySelectorAll('[data-copy]').forEach(b =>
   b.addEventListener('click', async () => {
@@ -208,6 +208,129 @@ document.querySelectorAll('[data-copy]').forEach(b =>
       setTimeout(() => { b.innerHTML = label; }, 1600);
     } catch (_) { /* no clipboard access: the text is still selectable */ }
   }));
+
+// ── Gifts: card or Revolut (public), or bank transfer (fetched with a code) ──
+
+// TODO: the real Revolut link. It is public, so it can live here.
+const REVOLUT_URL = 'https://revolut-placeholder.me/';
+
+const CODE_KEY = 'wedding_invite_code';
+
+function setupPayToggle() {
+  const tabs = [...document.querySelectorAll('.pay-toggle [data-pay]')];
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+  }));
+}
+
+async function setupRevolut() {
+  const link = document.getElementById('revolut-link');
+  const qr   = document.getElementById('revolut-qr');
+  if (!link || !qr) return;
+  link.href = REVOLUT_URL;
+  if (!window.QRCode) { qr.hidden = true; return; }
+  try {
+    qr.src = await window.QRCode.toDataURL(REVOLUT_URL, {
+      margin: 1, width: 336, color: { dark: '#2c2416ff', light: '#faf6efff' },
+    });
+    qr.alt = tr('QR code for Revolut', 'QR code Revolut', 'Cod QR pentru Revolut');
+  } catch (_) {
+    qr.hidden = true;
+  }
+}
+
+function knownCode() {
+  const fromUrl = new URLSearchParams(location.search).get('invite');
+  if (fromUrl) return fromUrl;
+  try { return localStorage.getItem(CODE_KEY) || ''; } catch (_) { return ''; }
+}
+
+function setupBankDetails() {
+  const form = document.getElementById('bank-ask');
+  if (!form) return;
+  const field = document.getElementById('bank-code-field');
+  const input = document.getElementById('bank-code');
+  const error = document.getElementById('bank-error');
+  const show  = document.getElementById('bank-show');
+
+  input.placeholder = tr('Your invite code', 'Votre code', 'Codul dumneavoastră');
+  input.value = knownCode();
+  field.hidden = !!input.value;
+
+  const message = {
+    tooMany: () => tr('Too many attempts. Please wait a few minutes and try again.',
+                      'Trop de tentatives. Veuillez patienter quelques minutes et réessayer.',
+                      'Prea multe încercări. Vă rugăm să așteptați câteva minute și să încercați din nou.'),
+    notFound: () => tr('Invite code not found. Please check and try again.',
+                       "Code d'invitation introuvable. Veuillez vérifier et réessayer.",
+                       'Cod de invitație negăsit. Vă rugăm verificați și încercați din nou.'),
+    offline: () => tr('Unable to connect. Please try again later.',
+                      'Connexion impossible. Veuillez réessayer plus tard.',
+                      'Conectare imposibilă. Vă rugăm încercați mai târziu.'),
+  };
+
+  /**
+   * Fetch and show the details. `quiet` is the automatic attempt with a code
+   * the page already knows: if it fails, the form simply stays as it was.
+   */
+  async function reveal(code, quiet) {
+    error.textContent = '';
+    show.disabled = true;
+    try {
+      const res = await fetch(window.API_BASE + '/invite/' + encodeURIComponent(code) + '/gift');
+      if (res.status === 429) {
+        if (!quiet) error.textContent = message.tooMany();
+        return;
+      }
+      if (res.status === 404 || res.status === 422) {
+        // A remembered code that no longer works is forgotten
+        try { if (localStorage.getItem(CODE_KEY) === code) localStorage.removeItem(CODE_KEY); } catch (_) {}
+        field.hidden = false;
+        if (!quiet) error.textContent = message.notFound();
+        else        input.value = '';
+        return;
+      }
+      if (!res.ok) throw new Error('server');
+      const details = await res.json();
+      try { localStorage.setItem(CODE_KEY, code); } catch (_) {}
+
+      document.getElementById('holder').textContent = details.account_holder;
+      document.getElementById('iban').textContent   = details.iban;
+      document.getElementById('bic').textContent    = details.bic;
+      form.hidden = true;
+      document.getElementById('bank-details').hidden = false;
+    } catch (_) {
+      if (!quiet) error.textContent = message.offline();
+    } finally {
+      show.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const code = input.value.trim();
+    if (!code) {
+      field.hidden = false;
+      input.focus();
+      error.textContent = tr('Please enter the code from your invitation.',
+                             'Merci d’indiquer le code de votre invitation.',
+                             'Vă rugăm să introduceți codul de pe invitație.');
+      return;
+    }
+    reveal(code, false);
+  });
+
+  // Someone who already gave their code (here or on the RSVP page) sees the details at once
+  if (input.value) reveal(input.value.trim(), true);
+}
+
+setupPayToggle();
+setupRevolut();
+setupBankDetails();
 
 // ── Boot ──
 const TABS = [...document.querySelectorAll('.tab')].map(t => t.dataset.tab);

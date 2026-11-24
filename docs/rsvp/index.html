@@ -22,8 +22,11 @@
 
     <nav class="top-nav">
       <a lang="en" href="../index.html">Save the Date</a>
+      <a lang="en" href="../info/index.html">Information</a>
       <a lang="fr" href="../fr.html">Faire-part</a>
+      <a lang="fr" href="../info/fr.html">Informations</a>
       <a lang="ro" href="../ro.html">Rețineți Data</a>
+      <a lang="ro" href="../info/ro.html">Informații</a>
     </nav>
     <div class="lang-switcher">
       <a href="index.html" hreflang="en">English</a>
@@ -71,7 +74,7 @@
         <span lang="ro">Vă rugăm să introduceți codul de pe invitația dumneavoastră.</span>
       </p>
       <!-- placeholder set by rsvp.js -->
-      <input id="key-input" class="key-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+      <input id="key-input" class="key-input" type="text" maxlength="99" autocomplete="off" autocapitalize="characters" spellcheck="false" />
       <p id="key-error" class="key-error"></p>
       <button id="key-submit" class="btn btn-primary">
         <span lang="en">Continue</span><span lang="fr">Continuer</span><span lang="ro">Continuați</span>
@@ -152,11 +155,25 @@
       </div>
     </section>
 
-    <!-- The brunch, the choir, and anything the guests want to tell us -->
+    <!-- The pizza party, the brunch, the choir, and anything the guests want to tell us -->
     <section id="screen-notes" class="screen" hidden>
       <p class="screen-title">
         <span lang="en">One last thing</span><span lang="fr">Encore une chose</span><span lang="ro">Încă un lucru</span>
       </p>
+      <!-- Shown only on invitations asked to the party -->
+      <div id="pizza-block" hidden>
+        <p class="field-heading">
+          <span lang="en">Friday pizza party</span>
+          <span lang="fr">La soirée pizza du vendredi</span>
+          <span lang="ro">Petrecerea cu pizza de vineri</span>
+        </p>
+        <p class="dietary-intro">
+          <span lang="en">On Friday 6 August, from 6 pm to 9:30 pm, we would love to have you at the château for a relaxed pizza party. Will you join us?</span>
+          <span lang="fr">Le vendredi 6 août, de 18h à 21h30, nous serions ravis de vous accueillir au château pour une soirée pizza décontractée. Serez-vous des nôtres ?</span>
+          <span lang="ro">Vineri, 6 august, între 18:00 și 21:30, ne-ar face plăcere să vă avem alături la castel, la o petrecere relaxată cu pizza. Veniți și dumneavoastră?</span>
+        </p>
+        <div id="pizza-list" class="choir-list"></div>
+      </div>
       <div id="brunch-block" hidden>
         <p class="field-heading">
           <span lang="en">Sunday brunch</span>
@@ -177,9 +194,9 @@
           <span lang="ro">Corul de la biserică</span>
         </p>
         <p class="dietary-intro">
-          <span lang="en">We are putting together a small choir to sing at the ceremony — everyone is welcome, no experience needed.</span>
-          <span lang="fr">Nous formons une petite chorale pour chanter pendant la cérémonie — tout le monde est le bienvenu, aucune expérience requise.</span>
-          <span lang="ro">Pregătim un mic cor care va cânta în timpul ceremoniei — toată lumea este binevenită, fără experiență.</span>
+          <span lang="en">We are putting together a small choir to sing at the ceremony — you are all welcome, no experience needed.</span>
+          <span lang="fr">Nous formons une petite chorale pour chanter pendant la cérémonie — vous êtes tous les bienvenus, aucune expérience requise.</span>
+          <span lang="ro">Pregătim un mic cor care va cânta în timpul ceremoniei — sunteți cu toții bineveniți, nu e nevoie de experiență.</span>
         </p>
         <div id="choir-list" class="choir-list"></div>
       </div>
@@ -187,7 +204,7 @@
         <span lang="en">Anything else?</span><span lang="fr">Autre chose ?</span><span lang="ro">Altceva?</span>
       </p>
       <!-- placeholder set by rsvp.js -->
-      <textarea id="notes" class="dietary-comments"></textarea>
+      <textarea id="notes" class="dietary-comments" maxlength="19999"></textarea>
       <div class="btn-row">
         <button type="button" class="btn btn-ghost btn-back">
           <span lang="en">Back</span><span lang="fr">Retour</span><span lang="ro">Înapoi</span>
@@ -197,41 +214,24 @@
       </div>
     </section>
 
-    <!-- After replying: what they sent -->
+    <!-- After replying: what they sent, and the way to the information page -->
     <section id="screen-already" class="screen" hidden>
       <p class="screen-title">
         <span lang="en">Your response</span><span lang="fr">Votre réponse</span><span lang="ro">Răspunsul dumneavoastră</span>
       </p>
       <div class="summary" id="summary"></div>
 
-      <!-- Hidden for now, until the information page is announced:
-      <a class="info-cta" lang="en" href="../info/index.html">
-        <span class="info-cta-eyebrow">Next</span>
-        <span class="info-cta-title">Wedding information</span>
-        <span class="info-cta-text">Where to stay, a map of the area, getting there and gifts</span>
-        <span class="info-cta-go">Open →</span>
-      </a>
-      <a class="info-cta" lang="fr" href="../info/fr.html">
-        <span class="info-cta-eyebrow">Et maintenant</span>
-        <span class="info-cta-title">Informations pratiques</span>
-        <span class="info-cta-text">Où dormir, une carte des environs, comment venir et les cadeaux</span>
-        <span class="info-cta-go">Voir →</span>
-      </a>
-      <a class="info-cta" lang="ro" href="../info/ro.html">
-        <span class="info-cta-eyebrow">Ce urmează</span>
-        <span class="info-cta-title">Informații practice</span>
-        <span class="info-cta-text">Unde vă puteți caza, o hartă a zonei, cum ajungeți și cadourile</span>
-        <span class="info-cta-go">Deschideți →</span>
-      </a>
-      -->
-
-      <button class="btn btn-ghost btn-update">
-        <span lang="en">Update my response</span><span lang="fr">Modifier ma réponse</span><span lang="ro">Modificați răspunsul</span>
-      </button>
+      <div class="btn-row equal after-reply">
+        <a class="btn btn-primary" lang="en" href="../info/index.html">Wedding information</a>
+        <a class="btn btn-primary" lang="fr" href="../info/fr.html">Informations pratiques</a>
+        <a class="btn btn-primary" lang="ro" href="../info/ro.html">Informații practice</a>
+        <button class="btn btn-ghost btn-update">
+          <span lang="en">Update my response</span><span lang="fr">Modifier ma réponse</span><span lang="ro">Modificați răspunsul</span>
+        </button>
+      </div>
     </section>
 
     <section id="screen-error" class="screen" hidden>
-      <p class="result-icon">✦</p>
       <p id="error-text" class="dietary-intro"></p>
       <button id="btn-retry" class="btn">
         <span lang="en">Try again</span><span lang="fr">Réessayer</span><span lang="ro">Încercați din nou</span>

@@ -397,6 +397,65 @@ body.photo::before {
   margin: 1.6rem auto 0;
   max-width: 460px;
 }
+/* ── Gifts: one card, a toggle between the two ways to give ── */
+.pay-card {
+  border: 1px solid var(--gold-light);
+  background: rgba(184, 151, 90, 0.07);
+  margin: 1.6rem auto 0;
+  max-width: 460px;
+}
+.pay-toggle { display: flex; border-bottom: 1px solid var(--gold-light); }
+.pay-toggle button {
+  flex: 1;
+  font-family: 'Cinzel', serif;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  padding: 0.8rem 0.5rem;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.pay-toggle button + button { border-left: 1px solid var(--gold-light); }
+.pay-toggle button:hover { color: var(--gold); }
+.pay-toggle button[aria-selected="true"] { background: var(--gold); color: var(--cream); }
+.pay-toggle button:focus-visible { outline: 1px solid var(--gold); outline-offset: -4px; }
+.pay-panel { padding: 1.3rem 1.3rem 1.4rem; }
+.pay-card .bank { border: none; background: none; padding: 0; margin: 0; max-width: none; }
+.bank-ask { margin: 0 auto; }
+.bank-ask p { margin-bottom: 1rem; }
+.bank-code { display: block; margin-bottom: 0.9rem; }
+.bank-code > span {
+  display: block;
+  font-family: 'Cinzel', serif;
+  font-size: 0.58rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+.bank-code input {
+  width: 100%;
+  max-width: 260px;
+  text-align: center;
+  font-family: 'Cinzel', serif;
+  font-size: 1rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--dark);
+  background: var(--cream);
+  border: 1px solid var(--gold-light);
+  padding: 0.5rem 0.7rem;
+  outline: none;
+}
+.bank-code input:focus { border-color: var(--gold); }
+.bank-error { color: #8b3a3a; font-style: italic; min-height: 1.2em; margin-top: 0.6rem; }
+.revolut { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.revolut[hidden] { display: none; }
+.revolut-qr { width: 168px; height: 168px; border: 1px solid var(--gold-light); padding: 6px; background: var(--cream); }
 .bank div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; padding: 0.45rem 0; }
 .bank div + div { border-top: 1px solid var(--line); }
 .bank dt {
@@ -426,9 +485,14 @@ body.photo::before {
 .copy:hover { background: var(--gold); color: var(--cream); }
 
 @media (max-width: 560px) {
-  /* Five tabs don't fit on one line on a phone: wrap them onto two, centred */
-  .tabs { flex-wrap: wrap; justify-content: center; gap: 0 1rem; }
-  .tab { letter-spacing: 0.06em; font-size: 0.6rem; padding: 0.6rem 0.1rem; white-space: nowrap; }
+  /* All five tabs on one line: the text follows the screen width */
+  .tabs { flex-wrap: nowrap; justify-content: space-between; gap: 0.2rem; }
+  .tab {
+    font-size: clamp(0.46rem, 2.7vw, 0.7rem);
+    letter-spacing: 0.02em;
+    padding: 0.75rem 0.05rem;
+    white-space: nowrap;
+  }
   #map { height: 62vh; }
 }
 
@@ -468,3 +532,6 @@ body.photo::before {
   flex: none;
 }
 .schedule-note { font-style: italic; color: var(--muted); font-size: 1rem; }
+
+button.btn { cursor: pointer; }
+button.btn:disabled { opacity: 0.6; cursor: wait; }
