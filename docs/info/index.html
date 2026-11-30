@@ -463,7 +463,7 @@
           <!-- The Revolut link is public: it is set in info.js -->
           <div class="pay-panel revolut" id="pay-card-panel" role="tabpanel" aria-labelledby="pay-tab-card">
             <img id="revolut-qr" class="revolut-qr" alt="" width="168" height="168" />
-            <a id="revolut-link" class="btn" target="_blank" rel="noopener"><span lang="en">Pay with Revolut</span><span lang="fr">Payer avec Revolut</span><span lang="ro">Plătiți cu Revolut</span></a>
+            <a id="revolut-link" class="btn" target="_blank" rel="noopener"><span lang="en">Contribute via card or Revolut</span><span lang="fr">Participer par carte ou Revolut</span><span lang="ro">Contribuiți cu cardul sau prin Revolut</span></a>
           </div>
 
           <!-- The bank details come from the backend (/invite/{code}/gift), never from this public page -->
@@ -489,7 +489,7 @@
               <div><dt><span lang="en">Account holder</span><span lang="fr">Titulaire du compte</span><span lang="ro">Titularul contului</span></dt><dd id="holder"></dd></div>
               <div><dt>IBAN</dt><dd><span class="mono" id="iban"></span> <button type="button" class="copy" data-copy="iban"><span lang="en">Copy</span><span lang="fr">Copier</span><span lang="ro">Copiați</span></button></dd></div>
               <div><dt>BIC</dt><dd><span class="mono" id="bic"></span> <button type="button" class="copy" data-copy="bic"><span lang="en">Copy</span><span lang="fr">Copier</span><span lang="ro">Copiați</span></button></dd></div>
-              <div><dt><span lang="en">Reference</span><span lang="fr">Référence</span><span lang="ro">Referință</span></dt><dd><span lang="en">Your name</span><span lang="fr">Votre nom</span><span lang="ro">Numele dumneavoastră</span></dd></div>
+              <div id="bank-row" hidden><dt><span lang="en">Bank</span><span lang="fr">Banque</span><span lang="ro">Banca</span></dt><dd><span id="bank-name"></span><span class="bank-address" id="bank-address"></span></dd></div>
             </dl>
           </div>
         </div>

@@ -119,6 +119,23 @@ def test_something_that_is_not_an_address_is_not_kept(api, bad):
     assert api.new(name="Marie", email=bad)["email"] == ""
 
 
+def test_an_invitation_can_carry_several_addresses(api):
+    invite = api.new(name="Denis Claret",
+                     email="claret.denis@gmail.com; colbert.claret@wanadoo.fr")
+    assert invite["email"] == "claret.denis@gmail.com, colbert.claret@wanadoo.fr"
+
+
+def test_bad_and_repeated_addresses_are_dropped_from_a_list(api):
+    invite = api.new(name="Marie", email="a@x.fr, ?, A@X.fr ; ,b@y.fr")
+    assert invite["email"] == "a@x.fr, b@y.fr"
+
+
+def test_addresses_that_do_not_fit_are_dropped_whole():
+    from invite_model import clean_email
+    long = ["%s%s@example.com" % (c, "e" * 140) for c in "abc"]
+    assert clean_email(";".join(long)) == ", ".join(long[:2])
+
+
 def test_the_address_is_not_handed_to_whoever_has_the_code(api):
     invite = api.new(name="Marie", email="marie@example.com")
     assert "email" not in api.invite(invite["key"]).json()
@@ -305,6 +322,57 @@ def test_delete_removes_the_invitation_once(api, single, collection):
     assert collection.count_documents({}) == 0
     assert api.delete(single["key"]).status_code == 404
     assert api.invite(single["key"]).status_code == 404
+
+
+# ── Clearing an answer ────────────────────────────────────────────────────────
+
+def clear(api, key, params=ADMIN):
+    return api.client.post(f"/admin/invites/{key}/clear", params=params)
+
+
+def test_clearing_an_answer_forgets_the_reply_but_not_the_invitation(api, family):
+    api.invite(family["key"])
+    api.answer(family["key"], [
+        answer_for(family, 0, diet="vegan", allergies="nuts", choir=True, brunch=True),
+        answer_for(family, 1),
+        answer_for(family, 2),
+        added("Tom Duval"),
+    ], notes="On arrive tard")
+    res = clear(api, family["key"])
+    assert res.status_code == 200, res.text
+
+    cleared = res.json()
+    assert [g["name"] for g in cleared["guests"]] == ["Paul Duval", "Sophie Duval", "Léa Duval"]
+    assert all(g["attending"] is None and g["diet"] == "none" and g["allergies"] == ""
+               and not g["choir"] and not g["brunch"] for g in cleared["guests"])
+    assert cleared["guests"][2]["is_child"] is True
+    assert cleared["notes"] == ""
+    assert cleared["first_submitted_at"] is None and cleared["last_submitted_at"] is None
+
+    stored = api.stored(family["key"])
+    assert stored["key"] == family["key"] and stored["label"] == "Famille Duval"
+    assert stored["extra_guests_allowed"] == 2
+    assert (stored["open_count"], stored["submission_count"]) == (1, 1)   # kept
+    assert stored["history"][-1]["action"] == "cleared"
+    assert stored["history"][-1]["by"] == "admin"
+
+    # The guests see a fresh form and can answer again
+    page = api.invite(family["key"]).json()
+    assert page["responded"] is False and page["notes"] == ""
+    api.answer(family["key"], [answer_for(family, 0)])
+    assert api.stored(family["key"])["submission_count"] == 2
+
+
+def test_an_invitation_without_an_answer_has_nothing_to_clear(api, single):
+    assert clear(api, single["key"]).status_code == 400
+    assert api.stored(single["key"])["history"] == []
+
+
+def test_clearing_needs_the_admin_key_and_a_real_invitation(api, single):
+    api.answer(single["key"], [answer_for(single, 0)])
+    assert clear(api, single["key"], params={"admin_key": "nope"}).status_code == 403
+    assert api.stored(single["key"])["last_submitted_at"] is not None
+    assert clear(api, "NOSUCH99").status_code == 404
 
 
 # ── History ───────────────────────────────────────────────────────────────────

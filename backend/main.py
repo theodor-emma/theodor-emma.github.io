@@ -34,6 +34,7 @@ from invite_model import (
     new_invite,
     normalize_invite,
     public_invite,
+    responded,
 )
 
 from backup import PeriodicDumper
@@ -211,11 +212,13 @@ def guest_invite(key: str, request: Request) -> dict:
 
 
 def save_changes(invite: dict, update: dict, actor: str, unset: tuple = (),
-                 inc: Optional[dict] = None, always_log: bool = False) -> None:
+                 inc: Optional[dict] = None, always_log: bool = False,
+                 action: str = "") -> None:
     """Write `update`, and add what it changed to the invitation's history.
 
     `always_log` adds an entry even when nothing changed, so that every guest
-    submission shows up in the history.
+    submission shows up in the history. `action` names what happened when it was
+    more than an edit (e.g. "cleared").
     """
     operations: dict = {"$set": update}
     if unset:
@@ -226,6 +229,8 @@ def save_changes(invite: dict, update: dict, actor: str, unset: tuple = (),
     changes = invite_changes(invite, {**invite, **update})
     if changes or always_log:
         entry = {"at": datetime.now(timezone.utc), "by": actor, "changes": changes}
+        if action:
+            entry["action"] = action
         operations["$push"] = {"history": {"$each": [entry], "$slice": -MAX_HISTORY}}
 
     invites.update_one({"key": invite["key"]}, operations)
@@ -347,17 +352,27 @@ def get_invite(key: InviteKey, request: Request):
     return public_invite(invite)
 
 
+DEFAULT_BANK_NAME = "Revolut Bank UAB Vilnius Sucursala Bucuresti"
+DEFAULT_BANK_ADDRESS = (
+    "Bulevardul Ion Mihalache Nr. 15-17, MINDSPACE VICTORIEI, TOWER CENTER INTERNATIONAL, "
+    "BIROU 111, Etaj 1, Sector 1, 011171, Bucuresti, Romania"
+)
+
+
 @app.get("/invite/{key}/gift")
 def gift_details(key: InviteKey, request: Request):
     """Bank details, only for someone holding a valid invitation code.
 
-    They live in the server's environment, never in the public repository.
+    The account itself lives in the server's environment, never in the public
+    repository. The bank's name and address are public, so they have defaults.
     """
     guest_invite(key, request)
     return {
         "account_holder": os.getenv("GIFT_ACCOUNT_HOLDER", "Emma Chirlomez & Theodor Moroianu"),
         "iban":           os.getenv("GIFT_IBAN", "PLACEHOLDER-IBAN"),
         "bic":            os.getenv("GIFT_BIC", "PLACEHOLDER-BIC"),
+        "bank_name":      os.getenv("GIFT_BANK_NAME", DEFAULT_BANK_NAME),
+        "bank_address":   os.getenv("GIFT_BANK_ADDRESS", DEFAULT_BANK_ADDRESS),
     }
 
 
@@ -486,6 +501,34 @@ def edit_invite(key: str, body: EditInviteRequest, _: AdminAccess):
     }
     # The allowance is now explicit, so an old type must no longer override it
     save_changes(invite, update, "admin", unset=("invite_type",))
+    return admin_invite({**invite, **update})
+
+
+@app.post("/admin/invites/{key}/clear")
+def clear_answer(key: str, _: AdminAccess):
+    """Forget the guests' reply, as if they had never answered.
+
+    Every invited guest goes back to "no answer", the people the guests added
+    themselves and their notes are removed. The invitation, its code, who is on
+    it, the opening counts and the history stay; the history records the reset.
+    """
+    invite = load_invite(key)
+    if not responded(invite):
+        raise HTTPException(status_code=400, detail="This invitation has no answer to clear")
+
+    guests = [
+        {**g, "attending": None, "diet": "none", "allergies": "",
+         "choir": False, "brunch": False, "pizza_party": False}
+        for g in invite["guests"] if g["source"] == "host"
+    ]
+    update = {
+        "guests":             guests,
+        "notes":              "",
+        "first_submitted_at": None,
+        "last_submitted_at":  None,
+    }
+    save_changes(invite, update, "admin", unset=("responded_at",),
+                 always_log=True, action="cleared")
     return admin_invite({**invite, **update})
 
 

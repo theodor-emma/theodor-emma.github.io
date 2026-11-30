@@ -140,7 +140,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0.9rem 1.4rem;
+      padding: 0.4rem 1.4rem;
       border-bottom: 1px solid var(--gold-light);
       background: var(--cream);
       flex-shrink: 0;
@@ -160,8 +160,11 @@
       font-size: 0.9rem;
       font-style: italic;
       color: var(--muted);
-      margin-top: 0.1rem;
     }
+    /* Title and subtitle on one line, buttons slimmer: the header takes one short row */
+    .dash-heading { display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap; }
+    .dash-header .btn { padding: 0.38rem 1rem; }
+    .dash-header select { padding: 0.15rem 0.45rem; font-size: 0.9rem; }
 
     .header-tools {
       display: flex;
@@ -197,7 +200,7 @@
       display: flex;
       align-items: center;
       gap: 0.6rem;
-      padding: 0.6rem 1.4rem;
+      padding: 0.3rem 1.4rem;
       border-bottom: 1px solid rgba(184,151,90,0.2);
       background: var(--cream);
       flex-shrink: 0;
@@ -228,6 +231,8 @@
     input::placeholder, textarea::placeholder { color: var(--muted); font-style: italic; }
 
     .base-url-input { width: 260px; }
+    .toolbar .btn { padding: 0.38rem 1rem; }
+    .toolbar input { padding: 0.15rem 0.45rem; font-size: 0.9rem; }
 
     .toolbar-msg {
       font-size: 0.85rem;
@@ -242,7 +247,7 @@
     .dash-stats {
       display: flex;
       gap: 1.4rem;
-      padding: 0.7rem 1.4rem;
+      padding: 0.3rem 1.4rem;
       border-bottom: 1px solid rgba(184,151,90,0.2);
       background: var(--cream);
       flex-shrink: 0;
@@ -257,7 +262,7 @@
       color: var(--muted);
     }
     .stat span {
-      font-size: 1.1rem;
+      font-size: 1rem;
       font-style: italic;
       font-family: 'Cormorant Garamond', Georgia, serif;
       color: var(--dark);
@@ -284,7 +289,7 @@
       border: none;
       border-bottom: 2px solid transparent;
       color: var(--muted);
-      padding: 0.7rem 0.2rem;
+      padding: 0.4rem 0.2rem;
       cursor: pointer;
       transition: color 0.2s, border-color 0.2s;
     }
@@ -297,7 +302,7 @@
     .row-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0.25rem;
+      gap: 2px;
       width: max-content;
       margin-top: 1px;    /* balances the row's bottom border, so the gaps match */
     }
@@ -309,7 +314,7 @@
       color: var(--gold);
       background: transparent;
       border: 1px solid var(--gold-light);
-      padding: 0.22rem 0.5rem;
+      padding: 0.1rem 0.4rem;
       cursor: pointer;
       transition: background 0.15s, color 0.15s;
     }
@@ -393,6 +398,14 @@
     }
 
     .modal-wide { max-width: 720px; }
+    #modal-clear { margin-right: auto; }
+    #grid .ag-cell.row-num {
+      padding: 0 4px; text-align: right; color: var(--muted);
+      font-variant-numeric: tabular-nums lining-nums; border-right: none;
+    }
+    #grid .row-num-header { padding: 0; }
+    .btn-danger { color: var(--red); border-color: #c99; background: transparent; }
+    .btn-danger:hover { background: var(--red); color: var(--cream); border-color: var(--red); }
 
     /* ── Column picker ── */
     .col-picker { position: relative; }
@@ -535,6 +548,12 @@
       --ag-selected-row-background-color: rgba(184,151,90,0.12);
       --ag-row-hover-color: rgba(184,151,90,0.07);
     }
+    /* A compact filter row: the page-wide input style is too tall for it */
+    #grid .ag-floating-filter input,
+    #grid .ag-floating-filter .ag-input-field-input {
+      height: 22px; min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 0.85rem;
+    }
+    #grid .ag-floating-filter-button-button { width: 14px; height: 14px; }
   </style>
 </head>
 <body>
@@ -553,7 +572,7 @@
   <!-- ── Dashboard ── -->
   <div class="dashboard" id="dashboard" hidden>
     <div class="dash-header">
-      <div>
+      <div class="dash-heading">
         <p class="dash-title">RSVP Responses</p>
         <p class="dash-subtitle">Emma Chirlomez &amp; Theodor Moroianu · 7 August 2027</p>
       </div>
@@ -585,6 +604,7 @@
           <div class="col-panel-actions">
             <button type="button" class="link-btn" data-columns="all">Show all</button>
             <button type="button" class="link-btn" data-columns="none">Hide all</button>
+            <button type="button" class="link-btn" data-columns="default">Default</button>
           </div>
           <div id="columns-list" class="col-panel-list"></div>
         </div>
@@ -633,8 +653,8 @@
       </label>
 
       <label class="field">
-        <span>Email (optional)</span>
-        <input id="f-email" type="email" placeholder="marie@example.com" autocomplete="off" spellcheck="false" />
+        <span>Emails (optional, separated by commas)</span>
+        <input id="f-email" type="text" placeholder="marie@example.com, paul@example.com" autocomplete="off" spellcheck="false" />
       </label>
 
       <label class="field-check">
@@ -659,6 +679,8 @@
 
       <p class="modal-msg" id="modal-msg"></p>
       <div class="modal-actions">
+        <button id="modal-clear" class="btn btn-danger" hidden
+          title="Forget the guests' reply, as if they had never answered">Clear answer</button>
         <button id="modal-cancel" class="btn btn-quiet">Cancel</button>
         <button id="modal-save" class="btn btn-primary">Save</button>
       </div>
@@ -696,7 +718,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
         <code>Label:</code> in front to address the invitation ·
         <code>+2</code> for extra guests they may bring, or <code>+children</code> for
         "and your children" · <code>[fr]</code> language ·
-        <code>&lt;name@host&gt;</code> email · <code>{Clotilde}</code> who is responsible · <code>+pizza</code> invited to the Friday pizza party.
+        <code>&lt;name@host&gt;</code> email, or <code>&lt;a@host, b@host&gt;</code> for several · <code>{Clotilde}</code> who is responsible · <code>+pizza</code> invited to the Friday pizza party.
       </p>
 
       <div id="bulk-preview" class="bulk-preview"></div>
@@ -718,8 +740,12 @@ Alexandru Ionescu +1 [ro]"></textarea>
 
     const DIET_LABELS = { none: 'No restrictions', vegetarian: 'Vegetarian', vegan: 'Vegan' };
     const LANG_LABELS = { en: 'English', fr: 'Français', ro: 'Română' };
-    const ACTIONS_WIDTH = 130;      // just wide enough for the two rows of buttons
-    const INVITE_ROW_HEIGHT = 56;
+    const ACTIONS_WIDTH = 116;      // just wide enough for the two rows of buttons
+    const ROW_NUM_PADDING = 4;      // each side of the row number: as narrow as it stays readable
+    // Columns that are always there, never fitted to their name, picked or exported
+    const FIXED_COLS = new Set(['rownum', 'actions']);
+    const INVITE_ROW_HEIGHT = 42;   // two rows of buttons and a little air
+    const GUEST_ROW_HEIGHT  = 32;
     const MAX_NAMED = 12;   // people named on one invitation
     const MAX_EXTRA = 8;    // extra guests they may bring
 
@@ -731,6 +757,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
     let tab      = 'invites';
     let modalMode = 'create';   // 'create' | 'edit'
     let modalKey  = null;
+    let modalRow  = null;       // the invitation being edited, for "Clear answer"
 
     // ── Small helpers ────────────────────────────────────────────────────────
     const $ = id => document.getElementById(id);
@@ -860,11 +887,21 @@ Alexandru Ionescu +1 [ro]"></textarea>
     });
     const yesOr = (yes, other) => v => (v === true ? yes : other);
 
+    // Line numbers, in the order shown (after sorting and filtering)
+    const rowNumCol = {
+      colId: 'rownum', headerName: '', width: 28, minWidth: 10, pinned: 'left', lockPosition: 'left',
+      sortable: false, filter: false, floatingFilter: false, resizable: false, suppressMovable: true,
+      suppressHeaderMenuButton: true, cellClass: 'row-num', headerClass: 'row-num-header',
+      valueGetter: p => (p.node && p.node.rowIndex != null ? p.node.rowIndex + 1 : ''),
+      tooltipValueGetter: () => undefined,
+    };
+
     const inviteCols = [
+      rowNumCol,
       { colId: 'actions',   headerName: '', width: ACTIONS_WIDTH, pinned: 'left', sortable: false,
         filter: false, floatingFilter: false, resizable: false, suppressMovable: true,
         cellRenderer: actionsRenderer,
-        cellStyle: { display: 'flex', alignItems: 'center', paddingLeft: '8px', paddingRight: '8px' } },
+        cellStyle: { display: 'flex', alignItems: 'center', paddingLeft: '4px', paddingRight: '4px' } },
       { colId: 'label',   headerName: 'Addressed to', field: 'display_label' },
       { colId: 'responsible', headerName: 'Responsible', field: 'responsible' },
       { colId: 'people',  headerName: 'People',  field: 'guests',
@@ -905,6 +942,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
     ];
 
     const guestCols = [
+      rowNumCol,
       { colId: 'name',       headerName: 'Guest',      field: 'name' },
       { colId: 'invitation', headerName: 'Invitation', field: 'invitation' },
       { colId: 'responsible', headerName: 'Responsible', field: 'responsible' },
@@ -988,13 +1026,22 @@ Alexandru Ionescu +1 [ro]"></textarea>
 
     function tabCols() { return tab === 'invites' ? inviteCols : guestCols; }
 
+    // Hidden until someone picks otherwise: the details, kept one click away
+    const DEFAULT_HIDDEN = {
+      invites: [
+        'adultsComing', 'children', 'meals', 'allergies', 'choir', 'brunch', 'pizza',
+        'notes', 'email', 'opened', 'opens', 'submitted', 'submissions',
+      ],
+      guests: [],
+    };
+
+    /** The columns hidden on this tab: as last chosen in this browser, else the default. */
     function hiddenColumns() {
       try {
         const saved = JSON.parse(localStorage.getItem(LS_HIDDEN) || '{}');
-        return new Set(Array.isArray(saved[tab]) ? saved[tab] : []);
-      } catch (_) {
-        return new Set();
-      }
+        if (Array.isArray(saved[tab])) return new Set(saved[tab]);
+      } catch (_) {}
+      return new Set(DEFAULT_HIDDEN[tab] || []);
     }
 
     function saveHiddenColumns(hidden) {
@@ -1007,7 +1054,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
     /** The tab's columns, each shown or hidden as last chosen. */
     function columnDefsForTab() {
       const hidden = hiddenColumns();
-      return tabCols().map(c => (c.colId === 'actions' ? c : { ...c, hide: hidden.has(c.colId) }));
+      return tabCols().map(c => (FIXED_COLS.has(c.colId) ? c : { ...c, hide: hidden.has(c.colId) }));
     }
 
     let measureCtx = null;
@@ -1031,21 +1078,60 @@ Alexandru Ionescu +1 [ro]"></textarea>
       return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
     }
 
-    /** Every column just wide enough for its name; the buttons column keeps its width. */
+    /**
+     * Every column just wide enough for its name; the fixed columns keep their
+     * width. When that leaves the table narrower than the screen, the shown
+     * columns share the free space in proportion to their width.
+     */
     function fitColumnsToHeaders() {
       if (!gridApi) return;
       const m = measurer('#grid .ag-header-cell-text');
       if (!m) return;
-      const padding = horizontalPadding('#grid .ag-header-cell:not([col-id="actions"])');
-      const widths = gridApi.getColumns()
-        .filter(col => col.getColId() !== 'actions')
-        .map(col => {
-          const name = col.getColDef().headerName || '';
-          const text = m.upper ? name.toUpperCase() : name;
-          const width = Math.ceil(m.ctx.measureText(text).width + padding + ICON_ROOM);
-          return { key: col.getColId(), newWidth: Math.max(MIN_COL_WIDTH, width) };
-        });
-      gridApi.setColumnWidths(widths);
+      const padding = horizontalPadding('#grid .ag-header-cell:not([col-id="actions"]):not([col-id="rownum"])');
+      const columns = gridApi.getColumns().filter(col => !FIXED_COLS.has(col.getColId()));
+      const widths = columns.map(col => {
+        const name = col.getColDef().headerName || '';
+        const text = m.upper ? name.toUpperCase() : name;
+        const width = Math.ceil(m.ctx.measureText(text).width + padding + ICON_ROOM);
+        return { key: col.getColId(), newWidth: Math.max(MIN_COL_WIDTH, width), shown: col.isVisible() };
+      });
+
+      const viewport = document.querySelector('#grid .ag-body-viewport');
+      if (viewport) {
+        const fixed = gridApi.getColumns()
+          .filter(col => FIXED_COLS.has(col.getColId()) && col.isVisible())
+          .reduce((sum, col) => sum + col.getActualWidth(), 0);
+        const shown = widths.filter(w => w.shown);
+        const used = shown.reduce((sum, w) => sum + w.newWidth, 0);
+        const free = viewport.clientWidth - fixed - used - 2;   // 2: borders, never a scrollbar
+        if (free > 0 && used > 0) {
+          shown.forEach(w => { w.newWidth += Math.floor(free * w.newWidth / used); });
+        }
+      }
+      gridApi.setColumnWidths(widths.map(({ key, newWidth }) => ({ key, newWidth })));
+    }
+
+    // A different window width changes how much free space there is to share
+    let refitTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(refitTimer);
+      refitTimer = setTimeout(fitColumnsToHeaders, 150);
+    });
+
+    /**
+     * Renumber the rows (sorting and filtering change their order) and keep the
+     * number column just wide enough for the largest number.
+     */
+    function updateRowNumbers() {
+      if (!gridApi || !gridApi.getColumn('rownum')) return;
+      gridApi.refreshCells({ columns: ['rownum'], force: true });
+      const m = measurer('#grid .ag-cell');
+      if (!m) return;
+      const digits = String(Math.max(1, gridApi.getDisplayedRowCount())).length;
+      const width = Math.ceil(m.ctx.measureText('8'.repeat(digits)).width) + 2 * ROW_NUM_PADDING + 2;
+      if (gridApi.getColumn('rownum').getActualWidth() !== width) {
+        gridApi.setColumnWidths([{ key: 'rownum', newWidth: width }]);
+      }
     }
 
     /** Fit once the headers are on screen and their web font has loaded. */
@@ -1057,6 +1143,25 @@ Alexandru Ionescu +1 [ro]"></textarea>
     }
 
     /** The cell's text as a tooltip, only when the column is too narrow to show all of it. */
+    /**
+     * AG Grid hides a hover tooltip only when the mouse leaves its cell, and
+     * scrolling moves the cell away without the browser saying so: the tooltip
+     * stayed on screen. On any scroll, tell the last hovered cell the mouse has
+     * left: that hides its tooltip, or cancels one still waiting to appear.
+     */
+    function hideTooltipsOnScroll(gridEl) {
+      let hovered = null;
+      gridEl.addEventListener('mouseover', e => {
+        hovered = e.target.closest('.ag-cell') || hovered;
+      });
+      // Capture: scroll events do not bubble, and the grid scrolls in inner panes
+      document.addEventListener('scroll', () => {
+        if (!hovered) return;
+        hovered.dispatchEvent(new MouseEvent('mouseleave'));
+        hovered = null;
+      }, { capture: true, passive: true });
+    }
+
     function cutOffText(p) {
       const shown = p.valueFormatted != null ? p.valueFormatted : p.value;
       if (shown == null || shown === '' || shown === '—' || typeof shown === 'object') return undefined;
@@ -1070,7 +1175,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
     function renderColumnPicker() {
       const hidden = hiddenColumns();
       $('columns-list').replaceChildren(...tabCols()
-        .filter(c => c.colId !== 'actions')
+        .filter(c => !FIXED_COLS.has(c.colId))
         .map(c => {
           const label = document.createElement('label');
           const box = document.createElement('input');
@@ -1096,6 +1201,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
         }
       }
       if (gridApi) gridApi.setGridOption('columnDefs', columnDefsForTab());
+      fitColumnsSoon();        // fewer or more columns: share the free space again
       renderColumnPicker();
     }
 
@@ -1111,8 +1217,14 @@ Alexandru Ionescu +1 [ro]"></textarea>
     $('columns-panel').addEventListener('click', e => {
       const which = e.target.dataset && e.target.dataset.columns;
       if (!which) return;
-      const ids = tabCols().map(c => c.colId).filter(id => id !== 'actions');
-      setColumnsShown(ids, which === 'all');
+      const ids = tabCols().map(c => c.colId).filter(id => !FIXED_COLS.has(id));
+      if (which === 'default') {
+        const hide = new Set(DEFAULT_HIDDEN[tab] || []);
+        setColumnsShown(ids.filter(id => !hide.has(id)), true);
+        setColumnsShown(ids.filter(id => hide.has(id)), false);
+      } else {
+        setColumnsShown(ids, which === 'all');
+      }
     });
     document.addEventListener('click', e => {
       if (!$('columns-panel').hidden && !e.target.closest('.col-picker')) toggleColumnPanel(false);
@@ -1141,8 +1253,11 @@ Alexandru Ionescu +1 [ro]"></textarea>
         tooltipShowDelay: 250,
         tooltipHideDelay: 30000,
         onFilterChanged: updateClearFilters,
+        floatingFiltersHeight: 32,
+        onModelUpdated: () => requestAnimationFrame(updateRowNumbers),
         // Invitations carry two rows of buttons
-        getRowHeight: () => (tab === 'invites' ? INVITE_ROW_HEIGHT : undefined),
+        getRowHeight: () => (tab === 'invites' ? INVITE_ROW_HEIGHT : GUEST_ROW_HEIGHT),
+        headerHeight: 32,
         enableCellTextSelection: true,
         ensureDomOrder: true,
       };
@@ -1153,6 +1268,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
         gridApi.setGridOption('rowData',    options.rowData);
       } else {
         gridApi = agGrid.createGrid($('grid'), options);
+        hideTooltipsOnScroll($('grid'));
       }
       // Sized only when the columns change (first load, other tab), so that a
       // column widened by hand stays that way across refreshes and edits
@@ -1424,6 +1540,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
       $('f-children').checked = !!(row && row.extras_are_children);
       $('f-extra').value    = (row && !row.extras_are_children && row.extra_guests_allowed) || 0;
       $('f-extra-field').hidden = $('f-children').checked;
+      $('modal-clear').hidden = !(mode === 'edit' && row && row.last_submitted_at);
+      modalRow = row || null;
 
       $('invite-modal').hidden = false;
       $('f-guests').querySelector('input').focus();
@@ -1497,6 +1615,36 @@ Alexandru Ionescu +1 [ro]"></textarea>
     }
 
     $('modal-save').addEventListener('click', saveModal);
+
+    // ── Clear answer ─────────────────────────────────────────────────────────
+    async function clearAnswer() {
+      const row = modalRow;
+      if (!row) return;
+      const added = (row.guests || []).filter(g => g.source === 'guest').length;
+      const warning = `Clear the answer of "${row.display_label}"?\n\n`
+        + 'Everyone goes back to "no answer": attending, diet, allergies, choir, brunch '
+        + 'and pizza are erased'
+        + (added === 1 ? ', the person they added is removed'
+          : added ? `, the ${added} people they added are removed` : '')
+        + (row.notes ? ', and their message is deleted' : '')
+        + '.\nThe invitation, its code and its history stay. This cannot be undone.';
+      if (!confirm(warning)) return;
+
+      const btn = $('modal-clear');
+      btn.disabled = true;
+      try {
+        await api('/admin/invites/' + encodeURIComponent(row.key) + '/clear', { method: 'POST' });
+        closeModal();
+        await refresh();
+        msg(`Cleared the answer of ${row.display_label}.`);
+      } catch (e) {
+        $('modal-msg').textContent = errorMessage(e);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    $('modal-clear').addEventListener('click', clearAnswer);
 
     // ── Delete ───────────────────────────────────────────────────────────────
     async function deleteInvite(row) {
@@ -1598,9 +1746,9 @@ Alexandru Ionescu +1 [ro]"></textarea>
         .filter(g => g.name);
 
       if (!entry.guests.length) entry.error = entry.error || 'no name';
-      if (entry.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email)) {
-        entry.error = entry.error || `"${entry.email}" is not an email address`;
-      }
+      const notEmail = entry.email.split(/[,;]/).map(e => e.trim())
+        .find(e => e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+      if (notEmail) entry.error = entry.error || `"${notEmail}" is not an email address`;
 
       if (entry.guests.length > MAX_NAMED) entry.error = entry.error || `too many names (max ${MAX_NAMED})`;
       if (entry.children && entry.extra) entry.error = entry.error || 'use either +children or a number';
@@ -1771,7 +1919,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
       const head = document.createElement('div');
       head.className = 'history-head';
       const who = document.createElement('strong');
-      who.textContent = e.by === 'admin' ? 'Edited by us' : 'Submitted by the guests';
+      who.textContent = e.action === 'cleared' ? 'Answer cleared by us'
+        : e.by === 'admin' ? 'Edited by us' : 'Submitted by the guests';
       head.append(who, ' · ' + fmtDate(e.at));
       li.appendChild(head);
 
@@ -1838,7 +1987,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
           fileName: tab === 'invites' ? 'invitations.csv' : 'guests.csv',
           columnKeys: (tab === 'invites' ? inviteCols : guestCols)
             .map(c => c.colId)
-            .filter(id => id !== 'actions'),
+            .filter(id => !FIXED_COLS.has(id)),
           processCellCallback: p => safeCell(p.formatValue ? p.formatValue(p.value) : p.value),
         });
       }

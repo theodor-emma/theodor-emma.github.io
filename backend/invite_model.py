@@ -20,6 +20,7 @@ the differences in the fields listed below, so it can never contain itself.
 """
 
 from datetime import datetime, timezone
+import re
 import secrets
 
 # Codes are read from paper and retyped, so of each group of look-alikes only one
@@ -45,7 +46,7 @@ MAX_EXTRA_GUESTS = 8     # people the invitees may add themselves
 MAX_RSVP_TEXT_LEN = 99   # any text a guest sends through the RSVP API, except the notes
 MAX_NOTES_LEN = 19_999   # the guests' special instructions
 MAX_NAME_LEN = MAX_RSVP_TEXT_LEN   # guests may correct their name, so the limits must agree
-MAX_EMAIL_LEN = 160
+MAX_EMAIL_LEN = 320      # one or a few addresses, comma-separated
 MAX_LABEL_LEN = 120
 MAX_ALLERGIES_LEN = 200  # replies saved before the RSVP limit may be longer
 MAX_GUESTS = 20
@@ -69,15 +70,31 @@ def gen_guest_id() -> str:
     return "g" + secrets.token_hex(4)
 
 
-def clean_email(email: str) -> str:
-    """Trim an address; empty when it could not plausibly be one."""
-    value = (email or "").strip()
-    if not value:
-        return ""
+def _one_email(value: str) -> str:
+    """One trimmed address; empty when it could not plausibly be one."""
+    value = value.strip()
     local, _, domain = value.partition("@")
     if not local or not domain or "." not in domain or any(c.isspace() for c in value):
         return ""
-    return value[:MAX_EMAIL_LEN]
+    return value
+
+
+def clean_email(email: str) -> str:
+    """Addresses separated by commas or semicolons, kept as "a@x.fr, b@y.fr".
+
+    Anything that is not plausibly an address is dropped, as are repeats (ignoring
+    case) and whatever does not fit in MAX_EMAIL_LEN. Empty when nothing is left.
+    """
+    kept, seen = [], set()
+    for part in re.split(r"[,;]", email or ""):
+        address = _one_email(part)
+        if not address or address.lower() in seen:
+            continue
+        if len(", ".join(kept + [address])) > MAX_EMAIL_LEN:
+            break
+        kept.append(address)
+        seen.add(address.lower())
+    return ", ".join(kept)
 
 
 def clean_key(key: str) -> str:

@@ -211,8 +211,8 @@ document.querySelectorAll('[data-copy]').forEach(b =>
 
 // ── Gifts: card or Revolut (public), or bank transfer (fetched with a code) ──
 
-// TODO: the real Revolut link. It is public, so it can live here.
-const REVOLUT_URL = 'https://revolut-placeholder.me/';
+// Public, so it can live here.
+const REVOLUT_URL = 'https://revolut.me/emmachirlomez';
 
 const CODE_KEY = 'wedding_invite_code';
 
@@ -301,6 +301,10 @@ function setupBankDetails() {
       document.getElementById('holder').textContent = details.account_holder;
       document.getElementById('iban').textContent   = details.iban;
       document.getElementById('bic').textContent    = details.bic;
+      // Older backends do not send the bank: then the row stays hidden
+      document.getElementById('bank-name').textContent    = details.bank_name || '';
+      document.getElementById('bank-address').textContent = details.bank_address || '';
+      document.getElementById('bank-row').hidden = !details.bank_name;
       form.hidden = true;
       document.getElementById('bank-details').hidden = false;
     } catch (_) {

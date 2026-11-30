@@ -325,7 +325,9 @@ def test_bank_details_need_a_valid_code(api, single, monkeypatch):
     assert api.client.get("/invite/NOSUCH99/gift").status_code == 404
     details = api.client.get(f"/invite/{single['key'].lower()}/gift").json()
     assert details["iban"] == "FR76 1234"
-    assert set(details) == {"account_holder", "iban", "bic"}
+    assert set(details) == {"account_holder", "iban", "bic", "bank_name", "bank_address"}
+    assert details["bank_name"].startswith("Revolut Bank UAB")
+    assert details["bank_address"].endswith("Bucuresti, Romania")
 
 
 def test_looking_at_bank_details_changes_nothing(api, single):
