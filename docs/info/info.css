@@ -402,7 +402,7 @@ body.photo::before {
   border: 1px solid var(--gold-light);
   background: rgba(184, 151, 90, 0.07);
   margin: 1.6rem auto 0;
-  max-width: 460px;
+  max-width: 600px;   /* wide enough for an IBAN and its Copy button on one line */
 }
 .pay-toggle { display: flex; border-bottom: 1px solid var(--gold-light); }
 .pay-toggle button {
@@ -469,7 +469,7 @@ body.photo::before {
 }
 .bank dd { flex: 1; min-width: 12rem; }
 .bank-address { display: block; color: var(--muted); font-size: 0.92em; line-height: 1.4; margin-top: 0.15rem; }
-.mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 0.92rem; letter-spacing: 0.02em; }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 0.92rem; letter-spacing: 0.02em; white-space: nowrap; }
 .copy {
   font-family: 'Cinzel', serif;
   font-size: 0.55rem;
