@@ -394,6 +394,56 @@
 
     .modal-wide { max-width: 720px; }
 
+    /* ── Column picker ── */
+    .col-picker { position: relative; }
+    .col-panel {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      z-index: 40;
+      background: var(--cream);
+      border: 1px solid var(--gold);
+      box-shadow: 0 6px 18px rgba(44,36,22,0.15);
+      padding: 0.6rem 0.8rem;
+      min-width: 220px;
+      max-height: 70dvh;
+      overflow-y: auto;
+    }
+    .col-panel-actions {
+      display: flex;
+      gap: 0.8rem;
+      padding-bottom: 0.4rem;
+      margin-bottom: 0.4rem;
+      border-bottom: 1px solid var(--gold-light);
+    }
+    .link-btn {
+      border: none;
+      background: none;
+      padding: 0;
+      font: inherit;
+      font-size: 0.9rem;
+      color: var(--gold);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .col-panel-list label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.15rem 0;
+      font-size: 0.95rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Full cell content on hover, for cells too narrow to show it */
+    .ag-theme-quartz .ag-tooltip {
+      max-width: 420px;
+      white-space: pre-wrap;
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+
     /* ── History ── */
     .history-sub { font-size: 0.9rem; font-style: italic; color: var(--muted); margin: -0.6rem 0 1rem; }
     .history-list { list-style: none; margin: 0 0 1rem; padding: 0; }
@@ -528,6 +578,17 @@
       <button id="bulk-btn" class="btn">+ Add a list</button>
       <span class="field-label">Public RSVP address</span>
       <input id="base-url" class="base-url-input" type="text" />
+      <div class="col-picker">
+        <button id="columns-btn" class="btn btn-quiet" aria-haspopup="true" aria-expanded="false"
+                aria-controls="columns-panel">Columns</button>
+        <div id="columns-panel" class="col-panel" role="group" aria-label="Columns to show" hidden>
+          <div class="col-panel-actions">
+            <button type="button" class="link-btn" data-columns="all">Show all</button>
+            <button type="button" class="link-btn" data-columns="none">Hide all</button>
+          </div>
+          <div id="columns-list" class="col-panel-list"></div>
+        </div>
+      </div>
       <button id="clear-filters-btn" class="btn btn-quiet" hidden>Clear filters</button>
       <span id="toolbar-msg" class="toolbar-msg"></span>
     </div>
@@ -784,12 +845,12 @@ Alexandru Ionescu +1 [ro]"></textarea>
     }
 
     const dateCol = (colId, headerName, field) => ({
-      colId, headerName, field, width: 170, valueFormatter: p => fmtDate(p.value),
+      colId, headerName, field, valueFormatter: p => fmtDate(p.value),
       filter: 'agDateColumnFilter',
       filterParams: { comparator: compareDay, inRangeInclusive: true, buttons: ['reset'] },
     });
 
-    const numCol = def => ({ width: 130, ...def, filter: 'agNumberColumnFilter' });
+    const numCol = def => ({ ...def, filter: 'agNumberColumnFilter' });
 
     /** A column shown through `fmt`, so that its filter matches what is on screen. */
     const shownAs = (field, fmt) => ({
@@ -804,65 +865,65 @@ Alexandru Ionescu +1 [ro]"></textarea>
         filter: false, floatingFilter: false, resizable: false, suppressMovable: true,
         cellRenderer: actionsRenderer,
         cellStyle: { display: 'flex', alignItems: 'center', paddingLeft: '8px', paddingRight: '8px' } },
-      { colId: 'label',   headerName: 'Addressed to', field: 'display_label', flex: 2, minWidth: 170 },
-      { colId: 'responsible', headerName: 'Responsible', field: 'responsible', width: 135 },
-      { colId: 'people',  headerName: 'People',  field: 'guests', flex: 2, minWidth: 180,
+      { colId: 'label',   headerName: 'Addressed to', field: 'display_label' },
+      { colId: 'responsible', headerName: 'Responsible', field: 'responsible' },
+      { colId: 'people',  headerName: 'People',  field: 'guests',
         valueGetter: p => p.data ? guestSummary(p.data) : '' },
-      numCol({ colId: 'adults', headerName: 'Adults named',   width: 140, valueGetter: p => p.data ? namedCount(p.data, false) : null }),
-      numCol({ colId: 'kids',   headerName: 'Children named', width: 160, valueGetter: p => p.data ? namedCount(p.data, true) : null }),
-      { colId: 'mayadd',  headerName: 'May add', width: 130, valueGetter: p => p.data ? String(mayAdd(p.data)) : '' },
-      { colId: 'status',  headerName: 'Status',  width: 130,
+      numCol({ colId: 'adults', headerName: 'Adults named', valueGetter: p => p.data ? namedCount(p.data, false) : null }),
+      numCol({ colId: 'kids',   headerName: 'Children named', valueGetter: p => p.data ? namedCount(p.data, true) : null }),
+      { colId: 'mayadd',  headerName: 'May add', valueGetter: p => p.data ? String(mayAdd(p.data)) : '' },
+      { colId: 'status',  headerName: 'Status',
         valueGetter: p => p.data ? statusOf(p.data) : '',
         cellStyle: p => ({
           color: !p.data ? null
             : !p.data.responded ? '#888'
             : p.data.attending_count > 0 ? 'var(--green)' : 'var(--red)',
         }) },
-      numCol({ colId: 'adultsComing', headerName: 'Adults coming', width: 145, valueGetter: p => p.data ? adultsComing(p.data) : null }),
-      numCol({ colId: 'children', headerName: 'Children coming', field: 'children_count', width: 165 }),
-      { colId: 'meals',     headerName: 'Diets',     width: 170, valueGetter: p => p.data ? mealSummary(p.data) : '' },
-      { colId: 'allergies', headerName: 'Allergies', width: 190, valueGetter: p => p.data ? allergySummary(p.data) : '' },
-      { colId: 'choir',     headerName: 'Choir',     width: 170, valueGetter: p => p.data ? choirSummary(p.data) : '' },
-      { colId: 'brunch',    headerName: 'Brunch',    width: 170, valueGetter: p => p.data ? brunchSummary(p.data) : '' },
-      { colId: 'pizzaInvited', headerName: 'Pizza invited', width: 130,
+      numCol({ colId: 'adultsComing', headerName: 'Adults coming', valueGetter: p => p.data ? adultsComing(p.data) : null }),
+      numCol({ colId: 'children', headerName: 'Children coming', field: 'children_count' }),
+      { colId: 'meals',     headerName: 'Diets', valueGetter: p => p.data ? mealSummary(p.data) : '' },
+      { colId: 'allergies', headerName: 'Allergies', valueGetter: p => p.data ? allergySummary(p.data) : '' },
+      { colId: 'choir',     headerName: 'Choir', valueGetter: p => p.data ? choirSummary(p.data) : '' },
+      { colId: 'brunch',    headerName: 'Brunch', valueGetter: p => p.data ? brunchSummary(p.data) : '' },
+      { colId: 'pizzaInvited', headerName: 'Pizza invited',
         ...shownAs('pizza_party_invited', yesOr('Yes', '—')) },
-      { colId: 'pizza',     headerName: 'Pizza coming', width: 170, valueGetter: p => p.data ? pizzaSummary(p.data) : '' },
-      { colId: 'notes',     headerName: 'Comments',  field: 'notes', flex: 2, minWidth: 140 },
-      { colId: 'email',     headerName: 'Email',     field: 'email', flex: 2, minWidth: 170 },
-      { colId: 'language',  headerName: 'Lang',      width: 100,
+      { colId: 'pizza',     headerName: 'Pizza coming', valueGetter: p => p.data ? pizzaSummary(p.data) : '' },
+      { colId: 'notes',     headerName: 'Comments',  field: 'notes' },
+      { colId: 'email',     headerName: 'Email',     field: 'email' },
+      { colId: 'language',  headerName: 'Lang',
         ...shownAs('language', v => LANG_LABELS[v] || v || '') },
       dateCol('opened',     'First opened',    'first_opened_at'),
       dateCol('lastOpened', 'Last opened',     'last_opened_at'),
-      numCol({ colId: 'opens', headerName: 'Times opened', field: 'open_count', width: 140 }),
+      numCol({ colId: 'opens', headerName: 'Times opened', field: 'open_count' }),
       dateCol('submitted',  'First submitted', 'first_submitted_at'),
       dateCol('updated',    'Last submitted',  'last_submitted_at'),
-      numCol({ colId: 'submissions', headerName: 'Submissions', field: 'submission_count', width: 135 }),
-      numCol({ colId: 'changes', headerName: 'History', field: 'history_count', width: 120,
+      numCol({ colId: 'submissions', headerName: 'Submissions', field: 'submission_count' }),
+      numCol({ colId: 'changes', headerName: 'History', field: 'history_count',
         cellRenderer: historyRenderer }),
-      { colId: 'key',       headerName: 'Code',      field: 'key', width: 110 },
-      { colId: 'link',      headerName: 'Invite link', flex: 3, minWidth: 220, valueGetter: p => inviteLink(p.data) },
+      { colId: 'key',       headerName: 'Code',      field: 'key' },
+      { colId: 'link',      headerName: 'Invite link', valueGetter: p => inviteLink(p.data) },
     ];
 
     const guestCols = [
-      { colId: 'name',       headerName: 'Guest',      field: 'name', flex: 2, minWidth: 160 },
-      { colId: 'invitation', headerName: 'Invitation', field: 'invitation', flex: 2, minWidth: 160 },
-      { colId: 'responsible', headerName: 'Responsible', field: 'responsible', width: 135 },
-      { colId: 'age',        headerName: 'Age group',  width: 120,
+      { colId: 'name',       headerName: 'Guest',      field: 'name' },
+      { colId: 'invitation', headerName: 'Invitation', field: 'invitation' },
+      { colId: 'responsible', headerName: 'Responsible', field: 'responsible' },
+      { colId: 'age',        headerName: 'Age group',
         ...shownAs('is_child', v => (v ? 'Child' : 'Adult')) },
-      { colId: 'attending',  headerName: 'Attending',  width: 120,
+      { colId: 'attending',  headerName: 'Attending',
         ...shownAs('attending', v => (v === true ? '✓ Yes' : v === false ? '✗ No' : '—')),
         cellStyle: p => ({ color: p.value === true ? 'var(--green)' : p.value === false ? 'var(--red)' : '#888' }) },
-      { colId: 'diet',       headerName: 'Diet',       width: 150,
+      { colId: 'diet',       headerName: 'Diet',
         ...shownAs('diet', v => DIET_LABELS[v] || v || '') },
-      { colId: 'allergies',  headerName: 'Allergies',  field: 'allergies', flex: 2, minWidth: 150 },
-      { colId: 'choir',      headerName: 'Choir',      width: 100, ...shownAs('choir', yesOr('♪ Yes', '—')) },
-      { colId: 'brunch',     headerName: 'Brunch',     width: 100, ...shownAs('brunch', yesOr('Yes', '—')) },
-      { colId: 'pizza',      headerName: 'Pizza party', width: 120, ...shownAs('pizza_party', yesOr('Yes', '—')) },
-      { colId: 'source',     headerName: 'Added by',   width: 120,
+      { colId: 'allergies',  headerName: 'Allergies',  field: 'allergies' },
+      { colId: 'choir',      headerName: 'Choir', ...shownAs('choir', yesOr('♪ Yes', '—')) },
+      { colId: 'brunch',     headerName: 'Brunch', ...shownAs('brunch', yesOr('Yes', '—')) },
+      { colId: 'pizza',      headerName: 'Pizza party', ...shownAs('pizza_party', yesOr('Yes', '—')) },
+      { colId: 'source',     headerName: 'Added by',
         ...shownAs('source', v => (v === 'guest' ? 'The guests' : 'Us')) },
-      { colId: 'notes',      headerName: 'Comments',   field: 'notes', flex: 2, minWidth: 140 },
+      { colId: 'notes',      headerName: 'Comments',   field: 'notes' },
       dateCol('updated', 'Last submitted', 'last_submitted_at'),
-      { colId: 'key',        headerName: 'Code',       field: 'key', width: 110 },
+      { colId: 'key',        headerName: 'Code',       field: 'key' },
     ];
 
     function historyRenderer(p) {
@@ -920,9 +981,153 @@ Alexandru Ionescu +1 [ro]"></textarea>
       return tab === 'invites' ? allRows : guestRowsFrom(allRows);
     }
 
+    // ── Columns: which are shown, and how wide ───────────────────────────────
+    const LS_HIDDEN = 'wedding_admin_hidden_columns';   // { invites: [colId…], guests: […] }
+    const MIN_COL_WIDTH = 72;    // room for the filter box under the name
+    const ICON_ROOM = 22;        // the sort arrow, next to the name once sorted
+
+    function tabCols() { return tab === 'invites' ? inviteCols : guestCols; }
+
+    function hiddenColumns() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LS_HIDDEN) || '{}');
+        return new Set(Array.isArray(saved[tab]) ? saved[tab] : []);
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function saveHiddenColumns(hidden) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(LS_HIDDEN) || '{}') || {}; } catch (_) {}
+      saved[tab] = [...hidden];
+      localStorage.setItem(LS_HIDDEN, JSON.stringify(saved));
+    }
+
+    /** The tab's columns, each shown or hidden as last chosen. */
+    function columnDefsForTab() {
+      const hidden = hiddenColumns();
+      return tabCols().map(c => (c.colId === 'actions' ? c : { ...c, hide: hidden.has(c.colId) }));
+    }
+
+    let measureCtx = null;
+    let sizedTab   = null;     // the tab whose columns were last fitted to their names
+
+    /** A canvas context set to the font the grid's headers (or cells) are drawn in. */
+    function measurer(selector) {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+      measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      measureCtx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      return { ctx: measureCtx, upper: cs.textTransform === 'uppercase' };
+    }
+
+    function horizontalPadding(selector) {
+      const el = document.querySelector(selector);
+      if (!el) return 32;
+      const cs = getComputedStyle(el);
+      return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    }
+
+    /** Every column just wide enough for its name; the buttons column keeps its width. */
+    function fitColumnsToHeaders() {
+      if (!gridApi) return;
+      const m = measurer('#grid .ag-header-cell-text');
+      if (!m) return;
+      const padding = horizontalPadding('#grid .ag-header-cell:not([col-id="actions"])');
+      const widths = gridApi.getColumns()
+        .filter(col => col.getColId() !== 'actions')
+        .map(col => {
+          const name = col.getColDef().headerName || '';
+          const text = m.upper ? name.toUpperCase() : name;
+          const width = Math.ceil(m.ctx.measureText(text).width + padding + ICON_ROOM);
+          return { key: col.getColId(), newWidth: Math.max(MIN_COL_WIDTH, width) };
+        });
+      gridApi.setColumnWidths(widths);
+    }
+
+    /** Fit once the headers are on screen and their web font has loaded. */
+    function fitColumnsSoon() {
+      requestAnimationFrame(() => {
+        fitColumnsToHeaders();
+        document.fonts.ready.then(fitColumnsToHeaders);
+      });
+    }
+
+    /** The cell's text as a tooltip, only when the column is too narrow to show all of it. */
+    function cutOffText(p) {
+      const shown = p.valueFormatted != null ? p.valueFormatted : p.value;
+      if (shown == null || shown === '' || shown === '—' || typeof shown === 'object') return undefined;
+      const text = String(shown);
+      const m = measurer('#grid .ag-cell');
+      if (!m || !p.column) return text;
+      const room = p.column.getActualWidth() - horizontalPadding('#grid .ag-cell');
+      return m.ctx.measureText(text).width > room || text.includes('\n') ? text : undefined;
+    }
+
+    function renderColumnPicker() {
+      const hidden = hiddenColumns();
+      $('columns-list').replaceChildren(...tabCols()
+        .filter(c => c.colId !== 'actions')
+        .map(c => {
+          const label = document.createElement('label');
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = !hidden.has(c.colId);
+          box.addEventListener('change', () => setColumnsShown([c.colId], box.checked));
+          label.append(box, c.headerName);
+          return label;
+        }));
+    }
+
+    function setColumnsShown(colIds, shown) {
+      const hidden = hiddenColumns();
+      colIds.forEach(id => (shown ? hidden.delete(id) : hidden.add(id)));
+      saveHiddenColumns(hidden);
+
+      if (!shown && gridApi) {
+        // A filter on a column nobody can see would hide rows without saying why
+        const model = gridApi.getFilterModel();
+        if (colIds.some(id => id in model)) {
+          colIds.forEach(id => delete model[id]);
+          gridApi.setFilterModel(model);
+        }
+      }
+      if (gridApi) gridApi.setGridOption('columnDefs', columnDefsForTab());
+      renderColumnPicker();
+    }
+
+    function toggleColumnPanel(open) {
+      const panel = $('columns-panel');
+      open = open === undefined ? panel.hidden : open;
+      if (open) renderColumnPicker();
+      panel.hidden = !open;
+      $('columns-btn').setAttribute('aria-expanded', String(open));
+    }
+
+    $('columns-btn').addEventListener('click', () => toggleColumnPanel());
+    $('columns-panel').addEventListener('click', e => {
+      const which = e.target.dataset && e.target.dataset.columns;
+      if (!which) return;
+      const ids = tabCols().map(c => c.colId).filter(id => id !== 'actions');
+      setColumnsShown(ids, which === 'all');
+    });
+    document.addEventListener('click', e => {
+      if (!$('columns-panel').hidden && !e.target.closest('.col-picker')) toggleColumnPanel(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('columns-panel').hidden) {
+        toggleColumnPanel(false);
+        $('columns-btn').focus();
+      }
+    });
+
     function renderGrid() {
+      const newColumns = sizedTab !== tab;
       const options = {
-        columnDefs: tab === 'invites' ? inviteCols : guestCols,
+        columnDefs: columnDefsForTab(),
         rowData:    currentRows(),
         defaultColDef: {
           sortable: true, resizable: true,
@@ -931,7 +1136,10 @@ Alexandru Ionescu +1 [ro]"></textarea>
           cellDataType: false,
           filter: 'agTextColumnFilter', floatingFilter: true,
           filterParams: { buttons: ['reset'] },
+          tooltipValueGetter: cutOffText,
         },
+        tooltipShowDelay: 250,
+        tooltipHideDelay: 30000,
         onFilterChanged: updateClearFilters,
         // Invitations carry two rows of buttons
         getRowHeight: () => (tab === 'invites' ? INVITE_ROW_HEIGHT : undefined),
@@ -946,6 +1154,13 @@ Alexandru Ionescu +1 [ro]"></textarea>
       } else {
         gridApi = agGrid.createGrid($('grid'), options);
       }
+      // Sized only when the columns change (first load, other tab), so that a
+      // column widened by hand stays that way across refreshes and edits
+      if (newColumns) {
+        sizedTab = tab;
+        fitColumnsSoon();
+      }
+      if (!$('columns-panel').hidden) renderColumnPicker();
       updateClearFilters();
     }
 
