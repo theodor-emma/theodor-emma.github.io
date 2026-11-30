@@ -267,10 +267,10 @@ function setupBankDetails() {
                       'Prea multe încercări. Vă rugăm să așteptați câteva minute și să încercați din nou.'),
     notFound: () => tr('Invite code not found. Please check and try again.',
                        "Code d'invitation introuvable. Veuillez vérifier et réessayer.",
-                       'Cod de invitație negăsit. Vă rugăm verificați și încercați din nou.'),
+                       'Cod de invitație negăsit. Vă rugăm să verificați și să încercați din nou.'),
     offline: () => tr('Unable to connect. Please try again later.',
                       'Connexion impossible. Veuillez réessayer plus tard.',
-                      'Conectare imposibilă. Vă rugăm încercați mai târziu.'),
+                      'Conectare imposibilă. Vă rugăm să încercați mai târziu.'),
   };
 
   /**

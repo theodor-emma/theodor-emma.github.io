@@ -8,6 +8,7 @@ dependencies = [
     "pymongo>=4.7",
     "pydantic>=2.0",
     "python-dotenv>=1.0",
+    "zstandard>=0.23",
 ]
 
 [dependency-groups]

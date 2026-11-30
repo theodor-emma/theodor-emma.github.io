@@ -359,13 +359,16 @@ def test_another_address_is_not_affected(api, single):
     assert neighbour.get(f"/invite/{single['key']}").status_code == 200
 
 
-def test_ipv6_is_not_limited(api, single):
+def test_ipv6_is_limited_per_network(api, single):
     import main
     from fastapi.testclient import TestClient
-    v6 = TestClient(main.app, client=("2001:db8::1", 50000))
-    for i in range(30):
-        assert v6.get(f"/invite/NOPE{i:04d}").status_code == 404
-    assert v6.get(f"/invite/{single['key']}").status_code == 200
+    for i in range(10):
+        hopper = TestClient(main.app, client=(f"2001:db8::{i + 1:x}", 50000))
+        assert hopper.get(f"/invite/NOPE{i:04d}").status_code == 404
+    same_network = TestClient(main.app, client=("2001:db8::ffff", 50000))
+    assert same_network.get(f"/invite/{single['key']}").status_code == 429
+    other_network = TestClient(main.app, client=("2001:db8:0:1::1", 50000))
+    assert other_network.get(f"/invite/{single['key']}").status_code == 200
 
 
 # ── When things happened ──────────────────────────────────────────────────────
@@ -379,6 +382,21 @@ def test_only_the_first_opening_is_recorded(api, single, collection):
     api.invite(single["key"])
     assert api.stored(single["key"])["first_opened_at"] == "earlier"
     assert api.stored(single["key"])["history"] == []
+
+
+def test_every_opening_moves_the_last_one_and_is_counted(api, single, collection):
+    api.invite(single["key"])
+    collection.update_one({"key": single["key"]}, {"$set": {"last_opened_at": "earlier"}})
+    api.invite(single["key"])
+    stored = api.stored(single["key"])
+    assert stored["open_count"] == 2
+    assert stored["last_opened_at"] != "earlier"
+    assert stored["first_opened_at"] is not None
+
+
+def test_unknown_codes_count_no_opening(api, collection, single):
+    api.invite("NOSUCH99")
+    assert api.stored(single["key"]).get("open_count", 0) == 0
 
 
 def test_first_and_last_submission(api, single, collection):
@@ -397,7 +415,8 @@ def test_first_and_last_submission(api, single, collection):
 def test_timestamps_and_history_stay_private(api, single):
     api.answer(single["key"], [answer_for(single, 0)])
     public = api.invite(single["key"]).json()
-    assert not {"history", "first_opened_at", "first_submitted_at", "last_submitted_at"} & set(public)
+    assert not {"history", "first_opened_at", "last_opened_at", "open_count",
+                "first_submitted_at", "last_submitted_at", "submission_count"} & set(public)
     assert "history" not in api.responses().json()[0]
 
 
@@ -412,12 +431,14 @@ def test_history_records_what_changed(api, single):
         == [("diet", "vegan", "vegetarian")]
 
 
-def test_replying_with_the_same_answers_adds_nothing(api, plus_one):
+def test_replying_with_the_same_answers_is_logged_without_changes(api, plus_one):
     answers = [answer_for(plus_one, 0), added("Ioana Marin")]
     api.answer(plus_one["key"], answers)
     guest_id = api.invite(plus_one["key"]).json()["guests"][1]["id"]
     api.answer(plus_one["key"], answers)
-    assert len(api.stored(plus_one["key"])["history"]) == 1
+    history = api.stored(plus_one["key"])["history"]
+    assert [(e["by"], e["changes"] == []) for e in history] == [("guest", False), ("guest", True)]
+    assert api.stored(plus_one["key"])["submission_count"] == 2
     assert api.invite(plus_one["key"]).json()["guests"][1]["id"] == guest_id
 
 

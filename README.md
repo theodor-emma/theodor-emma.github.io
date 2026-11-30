@@ -76,6 +76,17 @@ cp .env.sample .env
 | `MONGODB_DB` | Database name, `wedding`. |
 | `CORS_ORIGINS` | Comma-separated origins, or `*` locally. |
 | `ADMIN_SECRET` | The password for the admin dashboard. **The backend refuses to start if it is empty**, so put something in it. |
+| `DUMP_DIR` | Optional. Where the database dumps go; `backend/dumps/` by default. |
+| `DUMP_INTERVAL_SECONDS` | Optional. How often to dump the database; `3600` by default, `0` turns dumps off. |
+
+#### Database dumps
+
+While it runs, the backend dumps the whole database at start and then every hour,
+as one `dump-<UTC time>.json.zst` file (zstd-compressed Extended JSON) in `DUMP_DIR`.
+A dump identical to the latest one is skipped, so files only pile up when answers
+change. They hold every guest's answers: `backend/dumps/` is git-ignored and the
+files are readable by their owner only. To read one back, see `backend/backup.py`.
+Old dumps are never deleted automatically.
 
 ### 3. Start it
 

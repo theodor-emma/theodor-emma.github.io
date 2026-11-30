@@ -14,6 +14,7 @@ import pytest
 ADMIN_SECRET = "test-admin-secret"
 os.environ["ADMIN_SECRET"] = ADMIN_SECRET
 os.environ["MONGODB_URI"] = "mongodb://mongomock.invalid:27017"
+os.environ["DUMP_INTERVAL_SECONDS"] = "0"     # no dumps from the test suite
 
 import main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -44,6 +45,7 @@ TEST_IP = "203.0.113.5"
 @pytest.fixture
 def client(collection):
     main.guess_limiter.reset()
+    main.admin_limiter.reset()
     return TestClient(main.app, client=(TEST_IP, 50000))
 
 

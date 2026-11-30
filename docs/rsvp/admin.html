@@ -394,6 +394,19 @@
 
     .modal-wide { max-width: 720px; }
 
+    /* ── History ── */
+    .history-sub { font-size: 0.9rem; font-style: italic; color: var(--muted); margin: -0.6rem 0 1rem; }
+    .history-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+    .history-entry { border-left: 2px solid var(--gold-light); padding: 0.2rem 0 0.6rem 0.9rem; margin-bottom: 0.6rem; }
+    .history-entry.by-admin { border-left-color: #bbb; }
+    .history-head { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .history-head strong { color: var(--dark); font-weight: 600; }
+    .history-changes { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; }
+    .history-changes li { margin: 0.1rem 0; }
+    .history-none { font-style: italic; color: var(--muted); font-size: 0.95rem; }
+    .history-from { color: var(--muted); text-decoration: line-through; }
+    .history-btn { padding: 0.1rem 0.5rem; }
+
     .bulk-text {
       width: 100%;
       min-height: 170px;
@@ -515,6 +528,7 @@
       <button id="bulk-btn" class="btn">+ Add a list</button>
       <span class="field-label">Public RSVP address</span>
       <input id="base-url" class="base-url-input" type="text" />
+      <button id="clear-filters-btn" class="btn btn-quiet" hidden>Clear filters</button>
       <span id="toolbar-msg" class="toolbar-msg"></span>
     </div>
 
@@ -591,6 +605,17 @@
   </div>
 
   <!-- Paste a guest list -->
+  <div class="modal-backdrop" id="history-modal" hidden>
+    <div class="modal modal-wide">
+      <p class="modal-title" id="history-title">History</p>
+      <p class="history-sub" id="history-sub"></p>
+      <ol class="history-list" id="history-list"></ol>
+      <div class="modal-actions">
+        <button id="history-close" class="btn btn-quiet">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="bulk-modal" hidden>
     <div class="modal modal-wide">
       <p class="modal-title">Add a list of invitations</p>
@@ -733,26 +758,59 @@ Alexandru Ionescu +1 [ro]"></textarea>
         .join(' · ');
     }
 
+    /** "30/11/2026 18:28": day first, whatever the browser's locale. */
+    function shortDate(value) {
+      if (!value) return '';
+      const d = new Date(value);
+      if (isNaN(d)) return String(value);
+      const two = n => String(n).padStart(2, '0');
+      return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+    }
+
     function fmtDate(value) {
-      return value ? new Date(value).toLocaleString() : '—';
+      return shortDate(value) || '—';
     }
 
     // ── Column definitions ───────────────────────────────────────────────────
+    // Every column sorts and has a filter in the row under the headers, typed to
+    // what it holds: text, numbers or dates.
+
+    /** Day of an ISO timestamp vs the date picked in a date filter. */
+    function compareDay(filterDate, cellValue) {
+      if (!cellValue) return -1;
+      const d = new Date(cellValue);
+      const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      return day < filterDate.getTime() ? -1 : day > filterDate.getTime() ? 1 : 0;
+    }
+
     const dateCol = (colId, headerName, field) => ({
-      colId, headerName, field, width: 160, valueFormatter: p => fmtDate(p.value),
+      colId, headerName, field, width: 170, valueFormatter: p => fmtDate(p.value),
+      filter: 'agDateColumnFilter',
+      filterParams: { comparator: compareDay, inRangeInclusive: true, buttons: ['reset'] },
     });
+
+    const numCol = def => ({ width: 130, ...def, filter: 'agNumberColumnFilter' });
+
+    /** A column shown through `fmt`, so that its filter matches what is on screen. */
+    const shownAs = (field, fmt) => ({
+      field,
+      valueFormatter: p => fmt(p.value),
+      filterValueGetter: p => fmt(p.data ? p.data[field] : undefined),
+    });
+    const yesOr = (yes, other) => v => (v === true ? yes : other);
 
     const inviteCols = [
       { colId: 'actions',   headerName: '', width: ACTIONS_WIDTH, pinned: 'left', sortable: false,
-        filter: false, resizable: false, suppressMovable: true, cellRenderer: actionsRenderer,
+        filter: false, floatingFilter: false, resizable: false, suppressMovable: true,
+        cellRenderer: actionsRenderer,
         cellStyle: { display: 'flex', alignItems: 'center', paddingLeft: '8px', paddingRight: '8px' } },
       { colId: 'label',   headerName: 'Addressed to', field: 'display_label', flex: 2, minWidth: 170 },
       { colId: 'responsible', headerName: 'Responsible', field: 'responsible', width: 135 },
       { colId: 'people',  headerName: 'People',  field: 'guests', flex: 2, minWidth: 180,
         valueGetter: p => p.data ? guestSummary(p.data) : '' },
-      { colId: 'adults',    headerName: 'Adults named',   width: 140, valueGetter: p => p.data ? namedCount(p.data, false) : '' },
-      { colId: 'kids',      headerName: 'Children named', width: 160, valueGetter: p => p.data ? namedCount(p.data, true) : '' },
-      { colId: 'mayadd',  headerName: 'May add', width: 130, valueGetter: p => p.data ? mayAdd(p.data) : '' },
+      numCol({ colId: 'adults', headerName: 'Adults named',   width: 140, valueGetter: p => p.data ? namedCount(p.data, false) : null }),
+      numCol({ colId: 'kids',   headerName: 'Children named', width: 160, valueGetter: p => p.data ? namedCount(p.data, true) : null }),
+      { colId: 'mayadd',  headerName: 'May add', width: 130, valueGetter: p => p.data ? String(mayAdd(p.data)) : '' },
       { colId: 'status',  headerName: 'Status',  width: 130,
         valueGetter: p => p.data ? statusOf(p.data) : '',
         cellStyle: p => ({
@@ -760,23 +818,27 @@ Alexandru Ionescu +1 [ro]"></textarea>
             : !p.data.responded ? '#888'
             : p.data.attending_count > 0 ? 'var(--green)' : 'var(--red)',
         }) },
-      { colId: 'adultsComing', headerName: 'Adults coming', width: 145, valueGetter: p => p.data ? adultsComing(p.data) : '' },
-      { colId: 'children',  headerName: 'Children coming', field: 'children_count', width: 165 },
+      numCol({ colId: 'adultsComing', headerName: 'Adults coming', width: 145, valueGetter: p => p.data ? adultsComing(p.data) : null }),
+      numCol({ colId: 'children', headerName: 'Children coming', field: 'children_count', width: 165 }),
       { colId: 'meals',     headerName: 'Diets',     width: 170, valueGetter: p => p.data ? mealSummary(p.data) : '' },
       { colId: 'allergies', headerName: 'Allergies', width: 190, valueGetter: p => p.data ? allergySummary(p.data) : '' },
       { colId: 'choir',     headerName: 'Choir',     width: 170, valueGetter: p => p.data ? choirSummary(p.data) : '' },
       { colId: 'brunch',    headerName: 'Brunch',    width: 170, valueGetter: p => p.data ? brunchSummary(p.data) : '' },
-      { colId: 'pizzaInvited', headerName: 'Pizza invited', field: 'pizza_party_invited', width: 130,
-        valueFormatter: p => p.value ? 'Yes' : '—' },
+      { colId: 'pizzaInvited', headerName: 'Pizza invited', width: 130,
+        ...shownAs('pizza_party_invited', yesOr('Yes', '—')) },
       { colId: 'pizza',     headerName: 'Pizza coming', width: 170, valueGetter: p => p.data ? pizzaSummary(p.data) : '' },
       { colId: 'notes',     headerName: 'Comments',  field: 'notes', flex: 2, minWidth: 140 },
       { colId: 'email',     headerName: 'Email',     field: 'email', flex: 2, minWidth: 170 },
-      { colId: 'language',  headerName: 'Lang',      field: 'language', width: 100,
-        valueFormatter: p => LANG_LABELS[p.value] || p.value },
-      dateCol('opened',    'First opened',    'first_opened_at'),
-      dateCol('submitted', 'First submitted', 'first_submitted_at'),
-      dateCol('updated',   'Last submitted',  'last_submitted_at'),
-      { colId: 'changes',   headerName: 'Changes',   field: 'history_count', width: 100 },
+      { colId: 'language',  headerName: 'Lang',      width: 100,
+        ...shownAs('language', v => LANG_LABELS[v] || v || '') },
+      dateCol('opened',     'First opened',    'first_opened_at'),
+      dateCol('lastOpened', 'Last opened',     'last_opened_at'),
+      numCol({ colId: 'opens', headerName: 'Times opened', field: 'open_count', width: 140 }),
+      dateCol('submitted',  'First submitted', 'first_submitted_at'),
+      dateCol('updated',    'Last submitted',  'last_submitted_at'),
+      numCol({ colId: 'submissions', headerName: 'Submissions', field: 'submission_count', width: 135 }),
+      numCol({ colId: 'changes', headerName: 'History', field: 'history_count', width: 120,
+        cellRenderer: historyRenderer }),
       { colId: 'key',       headerName: 'Code',      field: 'key', width: 110 },
       { colId: 'link',      headerName: 'Invite link', flex: 3, minWidth: 220, valueGetter: p => inviteLink(p.data) },
     ];
@@ -785,26 +847,32 @@ Alexandru Ionescu +1 [ro]"></textarea>
       { colId: 'name',       headerName: 'Guest',      field: 'name', flex: 2, minWidth: 160 },
       { colId: 'invitation', headerName: 'Invitation', field: 'invitation', flex: 2, minWidth: 160 },
       { colId: 'responsible', headerName: 'Responsible', field: 'responsible', width: 135 },
-      { colId: 'age',        headerName: 'Age group',  field: 'is_child', width: 120,
-        valueFormatter: p => p.value ? 'Child' : 'Adult' },
-      { colId: 'attending',  headerName: 'Attending',  field: 'attending', width: 120,
-        valueFormatter: p => p.value === true ? '✓ Yes' : p.value === false ? '✗ No' : '—',
+      { colId: 'age',        headerName: 'Age group',  width: 120,
+        ...shownAs('is_child', v => (v ? 'Child' : 'Adult')) },
+      { colId: 'attending',  headerName: 'Attending',  width: 120,
+        ...shownAs('attending', v => (v === true ? '✓ Yes' : v === false ? '✗ No' : '—')),
         cellStyle: p => ({ color: p.value === true ? 'var(--green)' : p.value === false ? 'var(--red)' : '#888' }) },
-      { colId: 'diet',       headerName: 'Diet',       field: 'diet', width: 150,
-        valueFormatter: p => DIET_LABELS[p.value] || p.value },
+      { colId: 'diet',       headerName: 'Diet',       width: 150,
+        ...shownAs('diet', v => DIET_LABELS[v] || v || '') },
       { colId: 'allergies',  headerName: 'Allergies',  field: 'allergies', flex: 2, minWidth: 150 },
-      { colId: 'choir',      headerName: 'Choir',      field: 'choir', width: 100,
-        valueFormatter: p => p.value === true ? '♪ Yes' : '—' },
-      { colId: 'brunch',     headerName: 'Brunch',     field: 'brunch', width: 100,
-        valueFormatter: p => p.value === true ? 'Yes' : '—' },
-      { colId: 'pizza',      headerName: 'Pizza party', field: 'pizza_party', width: 120,
-        valueFormatter: p => p.value === true ? 'Yes' : '—' },
-      { colId: 'source',     headerName: 'Added by',   field: 'source', width: 120,
-        valueFormatter: p => p.value === 'guest' ? 'The guests' : 'Us' },
+      { colId: 'choir',      headerName: 'Choir',      width: 100, ...shownAs('choir', yesOr('♪ Yes', '—')) },
+      { colId: 'brunch',     headerName: 'Brunch',     width: 100, ...shownAs('brunch', yesOr('Yes', '—')) },
+      { colId: 'pizza',      headerName: 'Pizza party', width: 120, ...shownAs('pizza_party', yesOr('Yes', '—')) },
+      { colId: 'source',     headerName: 'Added by',   width: 120,
+        ...shownAs('source', v => (v === 'guest' ? 'The guests' : 'Us')) },
       { colId: 'notes',      headerName: 'Comments',   field: 'notes', flex: 2, minWidth: 140 },
       dateCol('updated', 'Last submitted', 'last_submitted_at'),
       { colId: 'key',        headerName: 'Code',       field: 'key', width: 110 },
     ];
+
+    function historyRenderer(p) {
+      if (!p.data) return '';
+      const btn = document.createElement('button');
+      btn.className = 'row-btn history-btn';
+      btn.textContent = p.data.history_count ? 'View (' + p.data.history_count + ')' : 'View';
+      btn.addEventListener('click', () => openHistory(p.data));
+      return btn;
+    }
 
     function actionsRenderer(p) {
       const wrap = document.createElement('div');
@@ -856,7 +924,15 @@ Alexandru Ionescu +1 [ro]"></textarea>
       const options = {
         columnDefs: tab === 'invites' ? inviteCols : guestCols,
         rowData:    currentRows(),
-        defaultColDef: { sortable: true, filter: true, resizable: true },
+        defaultColDef: {
+          sortable: true, resizable: true,
+          // No guessing types from the first row: AG Grid would turn true/false
+          // columns into checkboxes with their own filter, ignoring ours
+          cellDataType: false,
+          filter: 'agTextColumnFilter', floatingFilter: true,
+          filterParams: { buttons: ['reset'] },
+        },
+        onFilterChanged: updateClearFilters,
         // Invitations carry two rows of buttons
         getRowHeight: () => (tab === 'invites' ? INVITE_ROW_HEIGHT : undefined),
         enableCellTextSelection: true,
@@ -870,7 +946,14 @@ Alexandru Ionescu +1 [ro]"></textarea>
       } else {
         gridApi = agGrid.createGrid($('grid'), options);
       }
+      updateClearFilters();
     }
+
+    function updateClearFilters() {
+      $('clear-filters-btn').hidden = !(gridApi && gridApi.isAnyFilterPresent());
+    }
+
+    $('clear-filters-btn').addEventListener('click', () => gridApi && gridApi.setFilterModel(null));
 
     /** Invitations currently visible in the grid (respects filters and sort). */
     function visibleInvitations() {
@@ -1044,6 +1127,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
       btn.addEventListener('click', () => {
         tab = btn.dataset.tab;
         document.querySelectorAll('.tab').forEach(b => b.classList.toggle('is-active', b === btn));
+        // Both tabs have columns called "choir", "notes"…: a filter must not carry over
+        if (gridApi) gridApi.setFilterModel(null);
         renderGrid();
       });
     });
@@ -1109,7 +1194,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
       $('modal-title').textContent = mode === 'edit' ? 'Edit invitation' : 'New invitation';
       $('modal-msg').textContent   = '';
       $('f-guests').innerHTML = '';
-      (row ? hostGuests(row) : [null]).forEach(addGuestRow);
+      const people = row ? hostGuests(row) : [];
+      (people.length ? people : [null]).forEach(addGuestRow);
       $('f-label').value    = row ? (row.label || '') : '';
       $('f-email').value    = row ? (row.email || '') : '';
       $('f-responsible').value = row ? (row.responsible || '') : '';
@@ -1146,6 +1232,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
     });
 
     async function saveModal() {
+      if ($('modal-save').disabled) return;     // Ctrl+Enter while a save is in flight
       const guests = modalGuests();
       const forChildren = $('f-children').checked;
       const extra  = forChildren ? 0 : Number($('f-extra').value) || 0;
@@ -1371,6 +1458,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
     function closeBulk() { $('bulk-modal').hidden = true; }
 
     async function saveBulk() {
+      if ($('bulk-save').disabled) return;      // Ctrl+Enter while a save is in flight
       const entries = renderBulkPreview();
       if (!entries.length || entries.some(e => e.error)) return;
 
@@ -1417,7 +1505,118 @@ Alexandru Ionescu +1 [ro]"></textarea>
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveBulk();
     });
 
+    // ── History ──────────────────────────────────────────────────────────────
+    const FIELD_LABELS = {
+      label: 'Addressed to', language: 'Language', email: 'Email', responsible: 'Responsible',
+      extra_guests_allowed: 'May add', extras_are_children: 'Extras are their children',
+      pizza_party_invited: 'Pizza invited', notes: 'Comments',
+      name: 'Name', source: 'Added by', is_child: 'Child', attending: 'Attending', diet: 'Diet',
+      allergies: 'Allergies', choir: 'Choir', brunch: 'Brunch', pizza_party: 'Pizza party',
+    };
+
+    function historyValue(field, value) {
+      if (value === null || value === undefined) return '—';
+      if (value === true)  return 'Yes';
+      if (value === false) return 'No';
+      if (value === '')    return '(empty)';
+      if (field === 'diet')     return DIET_LABELS[value] || value;
+      if (field === 'language') return LANG_LABELS[value] || value;
+      if (field === 'source')   return value === 'guest' ? 'The guests' : 'Us';
+      return String(value);
+    }
+
+    /** One change as a list item: "Paul · Diet: ~~No restrictions~~ → Vegan". */
+    function historyChange(c) {
+      const li = document.createElement('li');
+      const who = c.guest_id ? (c.guest_name || '(unnamed)') + ' · ' : '';
+
+      if (c.field === 'guest') {
+        // A whole person added or removed: summarise their answers
+        const g = c.to || c.from || {};
+        const answers = ['attending', 'diet', 'allergies', 'choir', 'brunch', 'pizza_party']
+          .filter(f => g[f] !== undefined && g[f] !== null && g[f] !== '' && g[f] !== false && g[f] !== 'none')
+          .map(f => FIELD_LABELS[f] + ': ' + historyValue(f, g[f]));
+        li.textContent = who + (c.to ? 'added' : 'removed')
+          + (g.is_child ? ' (child)' : '') + (answers.length ? ' — ' + answers.join(', ') : '');
+        return li;
+      }
+
+      li.append(who + (FIELD_LABELS[c.field] || c.field) + ': ');
+      const from = document.createElement('span');
+      from.className = 'history-from';
+      from.textContent = historyValue(c.field, c.from);
+      li.append(from, ' → ' + historyValue(c.field, c.to));
+      return li;
+    }
+
+    function historyEntry(e) {
+      const li = document.createElement('li');
+      li.className = 'history-entry' + (e.by === 'admin' ? ' by-admin' : '');
+
+      const head = document.createElement('div');
+      head.className = 'history-head';
+      const who = document.createElement('strong');
+      who.textContent = e.by === 'admin' ? 'Edited by us' : 'Submitted by the guests';
+      head.append(who, ' · ' + fmtDate(e.at));
+      li.appendChild(head);
+
+      const changes = e.changes || [];
+      if (changes.length) {
+        const ul = document.createElement('ul');
+        ul.className = 'history-changes';
+        changes.forEach(c => ul.appendChild(historyChange(c)));
+        li.appendChild(ul);
+      } else {
+        const p = document.createElement('p');
+        p.className = 'history-none';
+        p.textContent = 'Submitted again with the same answers.';
+        li.appendChild(p);
+      }
+      return li;
+    }
+
+    async function openHistory(row) {
+      $('history-title').textContent = 'History · ' + (row.display_label || row.key);
+      $('history-sub').textContent =
+        'Opened ' + (row.open_count || 0) + '× (first ' + fmtDate(row.first_opened_at)
+        + ', last ' + fmtDate(row.last_opened_at) + ') · submitted '
+        + (row.submission_count || 0) + '×. Newest first.';
+      const list = $('history-list');
+      list.textContent = 'Loading…';
+      $('history-modal').hidden = false;
+
+      try {
+        const entries = await api('/admin/invites/' + encodeURIComponent(row.key) + '/history');
+        list.textContent = '';
+        if (!entries.length) list.textContent = 'Nothing recorded yet.';
+        entries.forEach(e => list.appendChild(historyEntry(e)));
+      } catch (e) {
+        list.textContent = errorMessage(e);
+      }
+    }
+
+    function closeHistory() { $('history-modal').hidden = true; }
+    $('history-close').addEventListener('click', closeHistory);
+    $('history-modal').addEventListener('click', e => {
+      if (e.target === $('history-modal')) closeHistory();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('history-modal').hidden) closeHistory();
+    });
+
     // ── Exports ──────────────────────────────────────────────────────────────
+
+    /**
+     * Guests write names, allergies and comments. In a spreadsheet, text starting
+     * with = + - @ (or a tab / carriage return) is run as a formula: a leading
+     * apostrophe keeps it plain text. Real numbers are left alone.
+     */
+    function safeCell(value) {
+      if (typeof value !== 'string') return value;
+      if (/^[-+]?\d+([.,]\d+)?$/.test(value)) return value;
+      return /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
+    }
+
     $('export-csv').addEventListener('click', () => {
       if (gridApi) {
         gridApi.exportDataAsCsv({
@@ -1425,11 +1624,12 @@ Alexandru Ionescu +1 [ro]"></textarea>
           columnKeys: (tab === 'invites' ? inviteCols : guestCols)
             .map(c => c.colId)
             .filter(id => id !== 'actions'),
+          processCellCallback: p => safeCell(p.formatValue ? p.formatValue(p.value) : p.value),
         });
       }
     });
 
-    const exportDate = value => (value ? new Date(value).toLocaleString() : '');
+    const exportDate = shortDate;
 
     const INVITE_EXPORT_COLS = [
       ['Addressed to', r => r.display_label],
@@ -1451,9 +1651,12 @@ Alexandru Ionescu +1 [ro]"></textarea>
       ['Email',        r => r.email || ''],
       ['Language',     r => LANG_LABELS[r.language] || r.language],
       ['First opened',    r => exportDate(r.first_opened_at)],
+      ['Last opened',     r => exportDate(r.last_opened_at)],
+      ['Times opened',    r => r.open_count || 0],
       ['First submitted', r => exportDate(r.first_submitted_at)],
       ['Last submitted',  r => exportDate(r.last_submitted_at)],
-      ['Changes',      r => r.history_count],
+      ['Submissions',     r => r.submission_count || 0],
+      ['History entries', r => r.history_count],
       ['Code',         r => r.key],
       ['Invite link',  r => inviteLink(r)],
     ];

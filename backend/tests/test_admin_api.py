@@ -2,7 +2,7 @@
 
 import pytest
 
-from conftest import ADMIN, added, adults, child
+from conftest import ADMIN, added, adults, answer_for, child
 
 
 # ── Access ────────────────────────────────────────────────────────────────────
@@ -207,6 +207,7 @@ def test_responses_list_carries_the_dashboard_counts(api, family, single):
     assert row["display_label"] == "Famille Duval"
     assert row["last_submitted_at"] is None
     assert row["history_count"] == 0
+    assert (row["open_count"], row["submission_count"], row["last_opened_at"]) == (0, 0, None)
 
 
 def test_dates_are_serialised_for_the_dashboard(api, single):
@@ -304,3 +305,47 @@ def test_delete_removes_the_invitation_once(api, single, collection):
     assert collection.count_documents({}) == 0
     assert api.delete(single["key"]).status_code == 404
     assert api.invite(single["key"]).status_code == 404
+
+
+# ── History ───────────────────────────────────────────────────────────────────
+
+def test_the_history_lists_every_submission_newest_first(api, single):
+    api.invite(single["key"])
+    api.answer(single["key"], [answer_for(single, 0, diet="vegan")])
+    api.answer(single["key"], [answer_for(single, 0, diet="vegan")])
+    api.edit(single["key"], responsible="Emma")
+    res = api.client.get(f"/admin/invites/{single['key']}/history", params=ADMIN)
+    assert res.status_code == 200
+    history = res.json()
+    assert [e["by"] for e in history] == ["admin", "guest", "guest"]
+    assert history[1]["changes"] == []
+    assert any(c["field"] == "diet" and c["to"] == "vegan" for c in history[2]["changes"])
+    assert all(isinstance(e["at"], str) for e in history)
+    row = api.responses().json()[0]
+    assert (row["open_count"], row["submission_count"]) == (1, 2)
+    assert isinstance(row["last_opened_at"], str)
+
+
+def test_the_history_needs_the_admin_key(api, single):
+    res = api.client.get(f"/admin/invites/{single['key']}/history", params={"admin_key": "nope"})
+    assert res.status_code == 403
+    assert api.client.get("/admin/invites/NOSUCH99/history", params=ADMIN).status_code == 404
+
+
+# ── Guessing the admin key ────────────────────────────────────────────────────
+
+def test_wrong_admin_keys_block_the_address(client):
+    for _ in range(10):
+        assert client.get("/admin/responses", params={"admin_key": "guess"}).status_code == 403
+    assert client.get("/admin/responses", params={"admin_key": "guess"}).status_code == 429
+    # Even the right key waits until the failures age out
+    assert client.get("/admin/responses", params=ADMIN).status_code == 429
+
+
+def test_the_right_admin_key_never_counts(client):
+    for _ in range(40):
+        assert client.get("/admin/responses", params=ADMIN).status_code == 200
+
+
+def test_a_non_ascii_admin_key_is_just_wrong(client):
+    assert client.get("/admin/responses", params={"admin_key": "é"}).status_code == 403

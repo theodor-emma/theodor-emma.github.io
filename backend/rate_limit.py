@@ -5,8 +5,9 @@ invitation as often as they like are never affected, even many of them behind
 one shared connection. Once an address has too many recent failures, every
 code lookup from it is refused until the oldest ones age out.
 
-IPv4 only: an IPv6 visitor can switch between addresses at will, so counting
-them would only ever catch honest people. Kept in memory, so a restart clears it.
+IPv4 addresses count one by one. An IPv6 visitor can switch between the addresses
+of their network at will, so IPv6 counts per /64 network: one home or phone
+connection. Kept in memory, so a restart clears it.
 """
 
 import ipaddress
@@ -28,20 +29,39 @@ class FailureLimiter:
 
     @staticmethod
     def address(host: str):
-        """The IPv4 address to count, or None for IPv6 and anything unparsable."""
+        """What to count for `host`: its IPv4 address, its IPv6 /64, or None if unparsable."""
         try:
             ip = ipaddress.ip_address(host or "")
         except ValueError:
             return None
         if ip.version == 6:
-            ip = ip.ipv4_mapped     # an IPv4 client seen through an IPv6 socket
-        return str(ip) if ip else None
+            if ip.ipv4_mapped:      # an IPv4 client seen through an IPv6 socket
+                return str(ip.ipv4_mapped)
+            return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+        return str(ip)
 
     def _recent(self, address: str, now: float) -> deque:
-        times = self._failures.setdefault(address, deque())
+        """Failures still in the window. Only addresses that failed are ever stored."""
+        times = self._failures.get(address)
+        if times is None:
+            return deque()
         while times and times[0] <= now - self.longest:
             times.popleft()
+        if not times:
+            del self._failures[address]
         return times
+
+    def _blocked(self, address: str, now: float) -> bool:
+        times = self._recent(address, now)
+        return any(
+            sum(1 for t in times if t > now - window) >= allowed
+            for window, allowed in self.limits
+        )
+
+    def _record(self, address: str, now: float) -> None:
+        self._failures.setdefault(address, deque()).append(now)
+        if len(self._failures) > self.max_tracked:
+            self._forget_idle(now)
 
     def blocked(self, host: str, now: float = None) -> bool:
         address = self.address(host)
@@ -49,11 +69,7 @@ class FailureLimiter:
             return False
         now = time.monotonic() if now is None else now
         with self._lock:
-            times = self._recent(address, now)
-            return any(
-                sum(1 for t in times if t > now - window) >= allowed
-                for window, allowed in self.limits
-            )
+            return self._blocked(address, now)
 
     def record_failure(self, host: str, now: float = None) -> None:
         address = self.address(host)
@@ -61,9 +77,23 @@ class FailureLimiter:
             return
         now = time.monotonic() if now is None else now
         with self._lock:
-            self._recent(address, now).append(now)
-            if len(self._failures) > self.max_tracked:
-                self._forget_idle(now)
+            self._record(address, now)
+
+    def attempt(self, host: str, failed: bool, now: float = None) -> bool:
+        """Check and count in one step, so a burst cannot slip in between.
+
+        Returns True when the address is blocked; the attempt is then not counted.
+        """
+        address = self.address(host)
+        if address is None:
+            return False
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if self._blocked(address, now):
+                return True
+            if failed:
+                self._record(address, now)
+            return False
 
     def _forget_idle(self, now: float) -> None:
         for address in list(self._failures):

@@ -12,8 +12,10 @@ they would like to sing in the church choir, whether they will come to the
 Sunday brunch and, on invitations with `pizza_party_invited`, to the Friday
 pizza party.
 
-An invitation also remembers when it was first opened, first submitted and last
-submitted, and keeps a bounded `history` of what changed. The history stores only
+An invitation also remembers when it was first and last opened, how many times it
+was opened and submitted, when it was first and last submitted, and keeps a
+bounded `history`: one entry per guest submission (even one that changed nothing)
+and per admin edit that changed something. The history stores only
 the differences in the fields listed below, so it can never contain itself.
 """
 
@@ -47,7 +49,7 @@ MAX_EMAIL_LEN = 160
 MAX_LABEL_LEN = 120
 MAX_ALLERGIES_LEN = 200  # replies saved before the RSVP limit may be longer
 MAX_GUESTS = 20
-MAX_HISTORY = 100        # most recent changes kept per invitation
+MAX_HISTORY = 100        # most recent entries (submissions and edits) kept per invitation
 
 # What the history tracks. Timestamps and the history itself are left out on purpose.
 TRACKED_INVITE_FIELDS = (
@@ -145,7 +147,10 @@ def new_invite(
         "pizza_party_invited":  pizza_party_invited,
         "notes":                "",
         "first_opened_at":      None,
+        "last_opened_at":       None,
+        "open_count":           0,
         "first_submitted_at":   None,
+        "submission_count":     0,
         "last_submitted_at":    None,
         "history":              [],
         "created_at":           datetime.now(timezone.utc),
@@ -195,6 +200,11 @@ def _normalize_guest(raw: dict, index: int) -> dict:
     return guest
 
 
+def _count(value) -> int:
+    """A stored counter; missing on invitations from before it was kept."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
 def _tracking(doc: dict) -> dict:
     """Timestamps and history. `responded_at` is the older name of the last submission."""
     last = doc.get("last_submitted_at") or doc.get("responded_at")
@@ -202,9 +212,13 @@ def _tracking(doc: dict) -> dict:
     history = history if isinstance(history, list) else []
     return {
         "first_opened_at":    doc.get("first_opened_at"),
+        # Visits before last opens were recorded: the first one is the latest we know of
+        "last_opened_at":     doc.get("last_opened_at") or doc.get("first_opened_at"),
+        "open_count":         _count(doc.get("open_count")),
         # For older replies the first submission is unknown: the last is the earliest we have
         "first_submitted_at": doc.get("first_submitted_at") or last,
         "last_submitted_at":  last,
+        "submission_count":   _count(doc.get("submission_count")),
         "history":            [e for e in history if isinstance(e, dict)][-MAX_HISTORY:],
     }
 
@@ -423,8 +437,16 @@ def admin_invite(invite: dict) -> dict:
         "brunch_count":         len([g for g in attending if g.get("brunch")]),
         "pizza_party_count":    len([g for g in attending if g.get("pizza_party")]),
         "first_opened_at":      _iso(invite.get("first_opened_at")),
+        "last_opened_at":       _iso(invite.get("last_opened_at")),
+        "open_count":           invite.get("open_count", 0),
         "first_submitted_at":   _iso(invite.get("first_submitted_at")),
         "last_submitted_at":    _iso(invite.get("last_submitted_at")),
+        "submission_count":     invite.get("submission_count", 0),
         "history_count":        len(invite.get("history", [])),
         "created_at":           _iso(invite.get("created_at")),
     }
+
+
+def admin_history(invite: dict) -> list:
+    """The invitation's history, newest first, with dates the dashboard can read."""
+    return [{**entry, "at": _iso(entry.get("at"))} for entry in reversed(invite.get("history", []))]

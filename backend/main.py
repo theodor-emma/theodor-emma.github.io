@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Path, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pymongo import MongoClient
@@ -6,8 +6,10 @@ from pymongo.errors import PyMongoError
 from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime, timezone
 from typing import Annotated, Optional, List
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 import os
+import pathlib
 import secrets
 
 from invite_model import (
@@ -22,6 +24,7 @@ from invite_model import (
     MAX_NAMED_GUESTS,
     MAX_NOTES_LEN,
     MAX_RSVP_TEXT_LEN,
+    admin_history,
     admin_invite,
     canonical_key,
     clean_email,
@@ -33,6 +36,7 @@ from invite_model import (
     public_invite,
 )
 
+from backup import PeriodicDumper
 from rate_limit import FailureLimiter
 
 load_dotenv()
@@ -44,7 +48,23 @@ if not ADMIN_SECRET:
 # How many invitations one paste may create
 MAX_BULK = 200
 
-app = FastAPI(title="Wedding RSVP API")
+# A dump of the whole database, at start and then every hour (0 turns it off).
+# Skipped when nothing changed since the last one.
+DUMP_INTERVAL = float(os.getenv("DUMP_INTERVAL_SECONDS", "3600"))
+DUMP_DIR = pathlib.Path(os.getenv("DUMP_DIR") or pathlib.Path(__file__).parent / "dumps")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    dumper = PeriodicDumper(db, DUMP_DIR, DUMP_INTERVAL) if DUMP_INTERVAL > 0 else None
+    if dumper:
+        dumper.start()
+    yield
+    if dumper:
+        dumper.stop()
+
+
+app = FastAPI(title="Wedding RSVP API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -140,9 +160,23 @@ class RSVPRequest(StrictModel):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def require_admin(admin_key: str) -> None:
-    if not secrets.compare_digest(admin_key or "", ADMIN_SECRET):
+# Wrong admin keys per address: at most 10 a minute and 30 an hour. Once blocked,
+# even the right key is refused until the failures age out.
+admin_limiter = FailureLimiter(limits=((60, 10), (3600, 30)))
+
+
+def require_admin(request: Request, admin_key: str = "") -> None:
+    """Dependency for every admin route: the secret, from an address not guessing it."""
+    host = request.client.host if request.client else ""
+    # Bytes, so that a non-ASCII key is simply wrong instead of a TypeError
+    wrong = not secrets.compare_digest((admin_key or "").encode(), ADMIN_SECRET.encode())
+    if admin_limiter.attempt(host, failed=wrong):
+        raise HTTPException(status_code=429, detail="Too many wrong admin keys. Try again later.")
+    if wrong:
         raise HTTPException(status_code=403, detail="Forbidden")
+
+
+AdminAccess = Annotated[None, Depends(require_admin)]
 
 
 def load_invite(key: str) -> dict:
@@ -156,7 +190,7 @@ def load_invite(key: str) -> dict:
     return normalize_invite(doc)
 
 
-# Unknown codes per IPv4 address: at most 10 a minute and 20 an hour
+# Unknown codes per IPv4 address or IPv6 /64 network: at most 10 a minute and 20 an hour
 guess_limiter = FailureLimiter()
 
 
@@ -176,14 +210,21 @@ def guest_invite(key: str, request: Request) -> dict:
         raise
 
 
-def save_changes(invite: dict, update: dict, actor: str, unset: tuple = ()) -> None:
-    """Write `update`, and add what it changed to the invitation's history."""
+def save_changes(invite: dict, update: dict, actor: str, unset: tuple = (),
+                 inc: Optional[dict] = None, always_log: bool = False) -> None:
+    """Write `update`, and add what it changed to the invitation's history.
+
+    `always_log` adds an entry even when nothing changed, so that every guest
+    submission shows up in the history.
+    """
     operations: dict = {"$set": update}
     if unset:
         operations["$unset"] = {field: "" for field in unset}
+    if inc:
+        operations["$inc"] = inc
 
     changes = invite_changes(invite, {**invite, **update})
-    if changes:
+    if changes or always_log:
         entry = {"at": datetime.now(timezone.utc), "by": actor, "changes": changes}
         operations["$push"] = {"history": {"$each": [entry], "$slice": -MAX_HISTORY}}
 
@@ -299,6 +340,10 @@ def get_invite(key: InviteKey, request: Request):
         {"key": invite["key"], "first_opened_at": None},
         {"$set": {"first_opened_at": datetime.now(timezone.utc)}},
     )
+    invites.update_one(
+        {"key": invite["key"]},
+        {"$set": {"last_opened_at": datetime.now(timezone.utc)}, "$inc": {"open_count": 1}},
+    )
     return public_invite(invite)
 
 
@@ -320,16 +365,22 @@ def gift_details(key: InviteKey, request: Request):
 def submit_rsvp(key: InviteKey, body: RSVPRequest, request: Request):
     invite = guest_invite(key, request)
     update = apply_rsvp(invite, body)
-    save_changes(invite, update, "guest", unset=("responded_at",))
+    save_changes(invite, update, "guest", unset=("responded_at",),
+                 inc={"submission_count": 1}, always_log=True)
     return public_invite({**invite, **update})
 
 
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
 @app.get("/admin/responses")
-def list_responses(admin_key: str = ""):
-    require_admin(admin_key)
+def list_responses(_: AdminAccess):
     return [admin_invite(normalize_invite(doc)) for doc in invites.find({}, {"_id": 0})]
+
+
+@app.get("/admin/invites/{key}/history")
+def invite_history(key: str, _: AdminAccess):
+    """Every recorded submission and edit of one invitation, newest first."""
+    return admin_history(load_invite(key))
 
 
 def build_invite(body: NewInviteRequest) -> dict:
@@ -354,8 +405,7 @@ def build_invite(body: NewInviteRequest) -> dict:
 
 
 @app.post("/admin/invites")
-def create_invite(body: NewInviteRequest, admin_key: str = ""):
-    require_admin(admin_key)
+def create_invite(body: NewInviteRequest, _: AdminAccess):
 
     invite = build_invite(body)
     invites.insert_one(dict(invite))
@@ -363,9 +413,8 @@ def create_invite(body: NewInviteRequest, admin_key: str = ""):
 
 
 @app.post("/admin/invites/bulk")
-def create_invites(body: BulkInviteRequest, admin_key: str = ""):
+def create_invites(body: BulkInviteRequest, _: AdminAccess):
     """Create a whole pasted list at once — all of it, or none of it."""
-    require_admin(admin_key)
 
     if not body.invites:
         raise HTTPException(status_code=400, detail="No invitations to add")
@@ -385,8 +434,7 @@ def create_invites(body: BulkInviteRequest, admin_key: str = ""):
 
 
 @app.patch("/admin/invites/{key}")
-def edit_invite(key: str, body: EditInviteRequest, admin_key: str = ""):
-    require_admin(admin_key)
+def edit_invite(key: str, body: EditInviteRequest, _: AdminAccess):
     invite = load_invite(key)
 
     host_guests = [g for g in invite["guests"] if g["source"] == "host"]
@@ -442,8 +490,7 @@ def edit_invite(key: str, body: EditInviteRequest, admin_key: str = ""):
 
 
 @app.delete("/admin/invites/{key}")
-def delete_invite(key: str, admin_key: str = ""):
-    require_admin(admin_key)
+def delete_invite(key: str, _: AdminAccess):
 
     result = invites.delete_one({"key": clean_key(key)})
     if result.deleted_count == 0:

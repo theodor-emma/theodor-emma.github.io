@@ -20,7 +20,8 @@ const DIET_LABELS = {
 };
 
 // answers mirror the guest list while the form is being filled in
-const state = { key: null, invite: null, answers: [] };
+// `failed` is what the error screen's "Try again" repeats: 'load' (of `loadingKey`) or 'submit'
+const state = { key: null, invite: null, answers: [], failed: null, loadingKey: null };
 
 // Codes are printed in uppercase; forgive spaces, dashes and lower case
 function cleanKey(raw) {
@@ -81,8 +82,9 @@ function showError(msg) {
 
 // ── API ───────────────────────────────────────────────────────────────────────
 
-async function fetchInvite(key) {
-  const keyIsFromUrl = cleanKey(new URLSearchParams(window.location.search).get('invite')) === key;
+/** `typed`: the guest just entered the code, so a wrong one is reported under the input. */
+async function fetchInvite(key, typed = false) {
+  state.loadingKey = key;
   showScreen('screen-loading');
   try {
     const res = await fetch(API_BASE + '/invite/' + encodeURIComponent(key));
@@ -93,14 +95,16 @@ async function fetchInvite(key) {
              'Prea multe încercări. Vă rugăm să așteptați câteva minute și să încercați din nou.')
         : tr('Invite code not found. Please check and try again.',
              "Code d'invitation introuvable. Veuillez vérifier et réessayer.",
-             'Cod de invitație negăsit. Vă rugăm verificați și încercați din nou.');
-      if (keyIsFromUrl) showError(msg);
-      else              showScreen('screen-key', msg);
+             'Cod de invitație negăsit. Vă rugăm să verificați și să încercați din nou.');
+      state.failed = null;      // a wrong code is not worth retrying as is
+      if (typed) showScreen('screen-key', msg);
+      else       showError(msg);
       return;
     }
     if (!res.ok) throw new Error('server');
 
     state.key = key;
+    state.failed = null;
     rememberCode(key);
     adoptInvite(await res.json());
 
@@ -111,9 +115,10 @@ async function fetchInvite(key) {
       startForm();
     }
   } catch (e) {
+    state.failed = 'load';
     showError(tr('Unable to connect. Please try again later.',
                  'Impossible de se connecter. Veuillez réessayer plus tard.',
-                 'Nu se poate conecta. Vă rugăm încercați mai târziu.'));
+                 'Nu se poate conecta. Vă rugăm să încercați mai târziu.'));
   }
 }
 
@@ -145,13 +150,16 @@ async function submitRSVP() {
     );
     if (!res.ok) throw new Error('server');
 
+    state.failed = null;
     adoptInvite(await res.json());
     renderSummary();
     showScreen('screen-already');
   } catch (e) {
+    // Keep the answers: "Try again" goes back to the last step, still filled in
+    state.failed = 'submit';
     showError(tr('Failed to submit your response. Please try again.',
                  "Échec de l'envoi. Veuillez réessayer.",
-                 'Trimiterea a eșuat. Vă rugăm încercați din nou.'));
+                 'Trimiterea a eșuat. Vă rugăm să încercați din nou.'));
   }
 }
 
@@ -325,16 +333,42 @@ function buildAgeChoice(answer) {
       btn.type      = 'button';
       btn.className = 'toggle-btn' + (answer.isChild === isChild ? ' is-on' : '');
       btn.textContent = text;
+      btn.setAttribute('aria-pressed', String(answer.isChild === isChild));
       btn.addEventListener('click', () => {
-        answer.isChild = isChild;
+        // Tapping the chosen one again undoes the choice: a row nobody fills
+        // in (a plus-one's cannot be removed) must be able to go back to empty
+        answer.isChild = answer.isChild === isChild ? null : isChild;
         wrap.querySelectorAll('.toggle-btn').forEach(b => {
-          b.classList.toggle('is-on', b === btn);
+          const on = b === btn && answer.isChild !== null;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-pressed', String(on));
         });
       });
       wrap.appendChild(btn);
     });
 
   return wrap;
+}
+
+/** Names compared the way the server matches people (Python's casefold): case and spacing aside. */
+function nameKey(name) {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase().replace(/ß/g, 'ss');
+}
+
+/**
+ * Whether someone added has the same name as another person on the invitation.
+ * The server recognises the people a guest added by name, so two alike would
+ * be mixed up the next time the answers are changed.
+ */
+function hasDuplicateName(added) {
+  const seen = new Set(state.answers.filter(a => !a.isExtra).map(a => nameKey(a.name)));
+  for (const a of added) {
+    const key = nameKey(a.name);
+    if (!key) continue;
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
 }
 
 /** People the invitees add only come along with someone who was invited. */
@@ -593,9 +627,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('key-submit').addEventListener('click', () => {
     const val = cleanKey(keyInput.value);
     if (!val) return;
+    // Keep the code in the address (for reloads and the language links) without reloading
     const url = new URL(window.location.href);
     url.searchParams.set('invite', val);
-    window.location.href = url.toString();
+    history.replaceState(null, '', url.toString());
+    updateLangLinks(val);
+    fetchInvite(val, true);
   });
   keyInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') document.getElementById('key-submit').click();
@@ -624,9 +661,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const added = hostIsComing() ? state.answers.filter(a => a.isExtra) : [];
     const missingName = added.some(a => !a.name.trim() && a.isChild !== null);
     if (missingName) {
-      if (err) err.textContent = tr('Please enter a name for each additional guest.',
-                                    'Merci d’indiquer le nom de chaque personne supplémentaire.',
-                                    'Vă rugăm să completați numele fiecărei persoane adăugate.');
+      if (err) err.textContent = tr('Please enter a name for each additional guest, or tap Adult / Child again to leave the row empty.',
+                                    'Merci d’indiquer le nom de chaque personne supplémentaire, ou de toucher à nouveau Adulte / Enfant pour laisser la ligne vide.',
+                                    'Vă rugăm să completați numele fiecărei persoane adăugate sau să apăsați din nou pe Adult / Copil pentru a lăsa rândul gol.');
+      return;
+    }
+    if (hasDuplicateName(added)) {
+      if (err) err.textContent = tr('Two people have the same name. Please tell them apart, for example with a surname.',
+                                    'Deux personnes ont le même nom. Merci de les distinguer, par exemple avec le nom de famille.',
+                                    'Două persoane au același nume. Vă rugăm să le diferențiați, de exemplu adăugând numele de familie.');
       return;
     }
     const missingAge = added.some(a => a.name.trim() && a.isChild === null);
@@ -661,7 +704,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Error: retry ──
   document.getElementById('btn-retry').addEventListener('click', () => {
-    if (state.key) fetchInvite(state.key);
-    else           showScreen('screen-key');
+    if (state.failed === 'submit' && state.invite)  showScreen('screen-notes');
+    else if (state.failed === 'load' && state.loadingKey) fetchInvite(state.loadingKey);
+    else                                            showScreen('screen-key');
   });
 });

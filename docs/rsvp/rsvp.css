@@ -125,7 +125,7 @@ body.photo::before {
   letter-spacing: 0.25em;
   text-transform: uppercase;
   color: var(--gold);
-  margin-bottom: 0.5rem;
+  margin-bottom: 1rem;
 }
 
 .rsvp-names {
@@ -148,7 +148,6 @@ body.photo::before {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--muted);
-  margin-top: 0.4rem;
 }
 
 .rsvp-venue {
@@ -176,6 +175,9 @@ body.photo::before {
   transition: color 0.2s, border-color 0.2s;
 }
 .rsvp-venue-link:hover { color: var(--gold); border-bottom-color: var(--gold); }
+
+/* Sets the couple's names apart from the date and places below */
+.divider.header-divider { margin: 1.3rem auto 1.1rem; }
 
 /* ── Divider ── */
 .divider {

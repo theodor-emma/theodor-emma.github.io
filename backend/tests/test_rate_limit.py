@@ -28,16 +28,44 @@ def test_twenty_failures_in_an_hour_block_for_the_hour():
     assert not limiter.blocked(IP, now=3601)
 
 
-def test_only_ipv4_is_counted():
+def test_ipv4_counts_per_address():
     limiter = FailureLimiter()
     assert FailureLimiter.address("::ffff:203.0.113.9") == IP
-    assert FailureLimiter.address("2001:db8::1") is None
     assert FailureLimiter.address("testclient") is None
-    for _ in range(50):
-        limiter.record_failure("2001:db8::1", now=0)
-    assert not limiter.blocked("2001:db8::1", now=1)
     fail(limiter, 10, at=0)
     assert limiter.blocked("::ffff:203.0.113.9", now=1)
+    assert not limiter.blocked("203.0.113.10", now=1)
+
+
+def test_ipv6_counts_per_slash_64():
+    limiter = FailureLimiter()
+    assert FailureLimiter.address("2001:db8:1:2:aaaa::1") == "2001:db8:1:2::/64"
+    for i in range(10):
+        limiter.record_failure(f"2001:db8:1:2::{i + 1:x}", now=0)   # a new address each time
+    assert limiter.blocked("2001:db8:1:2:ffff::9", now=1)
+    assert not limiter.blocked("2001:db8:1:3::1", now=1)          # the next network
+
+
+def test_checking_an_address_stores_nothing():
+    limiter = FailureLimiter()
+    for i in range(1000):
+        assert not limiter.blocked(f"2001:db8:{i:x}::1", now=0)
+    assert limiter._failures == {}
+
+
+def test_failures_age_out_of_memory():
+    limiter = FailureLimiter()
+    fail(limiter, 3, at=0)
+    assert not limiter.blocked(IP, now=4000)
+    assert limiter._failures == {}
+
+
+def test_attempt_checks_and_counts_together():
+    limiter = FailureLimiter()
+    for _ in range(10):
+        assert not limiter.attempt(IP, failed=True, now=0)
+    assert limiter.attempt(IP, failed=False, now=1)     # blocked: even a success waits
+    assert len(limiter._failures[IP]) == 10             # and blocked attempts add nothing
 
 
 def test_memory_stays_bounded():
