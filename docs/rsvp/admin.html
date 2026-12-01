@@ -1432,12 +1432,35 @@ Alexandru Ionescu +1 [ro]"></textarea>
       window.location.reload();
     });
 
-    // ── Auto-login from localStorage ─────────────────────────────────────────
-    const savedKey = localStorage.getItem(LS_KEY);
-    if (savedKey) {
-      $('admin-key').value = savedKey;
-      showDashboard(savedKey).catch(e => {
-        if (e.message === 'forbidden') localStorage.removeItem(LS_KEY);
+    /**
+     * The key given in the address, as admin.html#key=… (never sent to any
+     * server: preferred) or admin.html?key=…. It is taken out of the address
+     * straight away, so it does not stay on screen or in a bookmark.
+     */
+    function keyFromAddress() {
+      const url  = new URL(window.location.href);
+      const hash = new URLSearchParams(url.hash.slice(1));
+      const key  = hash.get('key') || url.searchParams.get('key') || '';
+      if (hash.has('key') || url.searchParams.has('key')) {
+        url.searchParams.delete('key');
+        if (hash.has('key')) {            // any other anchor is left exactly as it was
+          hash.delete('key');
+          url.hash = hash.toString();
+        }
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+      return key.trim();
+    }
+
+    // ── Auto-login: the key in the address, else the one remembered ──────────
+    const addressKey = keyFromAddress();
+    const savedKey   = localStorage.getItem(LS_KEY);
+    const startKey   = addressKey || savedKey;
+    if (startKey) {
+      $('admin-key').value = startKey;
+      showDashboard(startKey).catch(e => {
+        // A wrong key in the address must not forget a good one remembered here
+        if (e.message === 'forbidden' && !addressKey) localStorage.removeItem(LS_KEY);
         $('login-error').textContent = errorMessage(e);
       });
     }

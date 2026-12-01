@@ -113,7 +113,12 @@ starts through `run.sh`.
 
 ## Admin page (`docs/rsvp/admin.html`)
 
-- One file, plain JS, AG Grid **31.3.4 community** from jsDelivr. Two tabs:
+- One file, plain JS, AG Grid **31.3.4 community** from jsDelivr.
+- **Login**: the key can be given in the address, as `admin.html#key=…` (preferred:
+  it is never sent to any server) or `admin.html?key=…`. It is removed from the
+  address at once, and other parameters and anchors are kept. Otherwise the page
+  uses the key remembered in localStorage (`wedding_admin_key`). A wrong key in
+  the address shows the login form, without forgetting a remembered good key. Two tabs:
   Invitations and Guests.
 - `cellDataType: false` on purpose: otherwise AG Grid guesses yes/no columns are
   booleans and draws checkboxes.
