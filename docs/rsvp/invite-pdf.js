@@ -43,7 +43,7 @@ window.InvitePDF = (function () {
     },
     ro: {
       eyebrow:      'Invitație de Nuntă',
-      addressed:    'Avem bucuria de a invita',
+      addressed:    'Avem plăcerea de-a vă invita',
       date:         'Sâmbătă, 7 august 2027',
       ceremony:     { label: 'Ceremonia', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
       reception:    { label: 'Recepția', place: 'Château de Beauvoir, Bourbonnais, Franța', url: CHATEAU_URL },
