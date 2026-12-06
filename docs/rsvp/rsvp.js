@@ -252,6 +252,7 @@ function renderAttendance() {
       const name = document.createElement('p');
       name.className   = 'guest-row-name';
       name.textContent = answer.name;
+      keepAsTyped(name);
       row.appendChild(name);
     }
 
@@ -404,6 +405,7 @@ function renderDetails() {
       name.textContent = answer.name.trim() || tr('Your guest',
                                                   'Votre accompagnant',
                                                   'Însoțitorul dumneavoastră');
+      if (answer.name.trim()) keepAsTyped(name);
       block.appendChild(name);
     }
 
@@ -480,24 +482,39 @@ function renderSummary() {
       }
       host.appendChild(summaryRow(g.name || tr('Your guest',
                                                'Votre accompagnant',
-                                               'Însoțitorul dumneavoastră'), bits.join(' · ')));
+                                               'Însoțitorul dumneavoastră'), bits.join(' · '),
+                                  { labelAsTyped: !!g.name }));
     });
   }
 
   if (state.invite.notes) {
-    host.appendChild(summaryRow(tr('Comments', 'Commentaires', 'Comentarii'), state.invite.notes));
+    host.appendChild(summaryRow(tr('Comments', 'Commentaires', 'Comentarii'), state.invite.notes,
+                                { valueAsTyped: true }));
   }
 }
 
-function summaryRow(label, value) {
+/**
+ * People's names and the guests' own words must reach the screen as typed. A
+ * browser translating the page would otherwise turn "Gene" into "Embarrassed"
+ * (French "gêné"), or a guest's comment into something they never wrote.
+ */
+function keepAsTyped(el) {
+  el.translate = false;
+  el.classList.add('notranslate');      // what Google Translate looks for
+  return el;
+}
+
+function summaryRow(label, value, { labelAsTyped = false, valueAsTyped = false } = {}) {
   const row = document.createElement('div');
   row.className = 'summary-row';
   const l = document.createElement('p');
   l.className = 'summary-label';
   l.textContent = label;
+  if (labelAsTyped) keepAsTyped(l);
   const v = document.createElement('p');
   v.className = 'summary-value';
   v.textContent = value;
+  if (valueAsTyped) keepAsTyped(v);
   row.append(l, v);
   return row;
 }
@@ -562,6 +579,7 @@ function renderChecklist(blockId, listId, field, attendees, soloLabel) {
       : (answer.name.trim() || tr('Your guest',
                                   'Votre accompagnant',
                                   'Însoțitorul dumneavoastră'));
+    if (attendees.length !== 1 && answer.name.trim()) keepAsTyped(text);
 
     label.append(box, text);
     list.appendChild(label);

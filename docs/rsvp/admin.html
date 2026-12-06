@@ -467,6 +467,22 @@
     .history-changes { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; }
     .history-changes li { margin: 0.1rem 0; }
     .history-none { font-style: italic; color: var(--muted); font-size: 0.95rem; }
+
+    /* ── Details window ── */
+    #grid .ag-row { cursor: pointer; }
+    .details-modal { max-height: 88vh; overflow-y: auto; }
+    .details-section {
+      font-family: 'Cinzel', serif; font-size: 0.6rem; letter-spacing: 0.16em;
+      text-transform: uppercase; color: var(--muted); margin: 1rem 0 0.4rem;
+    }
+    .details-list { display: grid; grid-template-columns: 11rem 1fr; gap: 0.25rem 1rem; margin: 0; font-size: 0.95rem; }
+    .details-list dt { color: var(--muted); }
+    .details-list dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .details-guests { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem; }
+    .details-guest { border: 1px solid var(--gold-light); padding: 0.5rem 0.7rem; }
+    .details-guest.is-focus { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(184,151,90,0.25); }
+    .details-guest-name { font-weight: 600; margin-bottom: 0.3rem; }
+    .details-guest .details-list { grid-template-columns: 6.5rem 1fr; font-size: 0.9rem; }
     .history-from { color: var(--muted); text-decoration: line-through; }
     .history-btn { padding: 0.1rem 0.5rem; }
 
@@ -695,6 +711,20 @@
       <ol class="history-list" id="history-list"></ol>
       <div class="modal-actions">
         <button id="history-close" class="btn btn-quiet">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Everything about one invitation: a click on its row (or on one of its guests) -->
+  <div class="modal-backdrop" id="details-modal" hidden>
+    <div class="modal modal-wide details-modal">
+      <p class="modal-title" id="details-title">Details</p>
+      <p class="history-sub" id="details-sub"></p>
+      <div id="details-body"></div>
+      <div class="modal-actions">
+        <button id="details-history" class="btn btn-quiet">History</button>
+        <button id="details-edit" class="btn">Edit</button>
+        <button id="details-close" class="btn btn-primary">Close</button>
       </div>
     </div>
   </div>
@@ -1008,6 +1038,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
         brunch:       g.brunch === true,
         pizza_party:  g.pizza_party === true,
         source:       g.source,
+        guest_id:     g.id,
         notes:        row.notes,
         last_submitted_at: row.last_submitted_at,
         key:          row.key,
@@ -1253,6 +1284,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
         tooltipShowDelay: 250,
         tooltipHideDelay: 30000,
         onFilterChanged: updateClearFilters,
+        onRowClicked: rowClicked,
         floatingFiltersHeight: 32,
         onModelUpdated: () => requestAnimationFrame(updateRowNumbers),
         // Invitations carry two rows of buttons
@@ -1990,6 +2022,118 @@ Alexandru Ionescu +1 [ro]"></textarea>
     }
 
     function closeHistory() { $('history-modal').hidden = true; }
+
+    // ── Details: everything about one invitation ─────────────────────────────
+    let detailsRow = null;
+
+    function rowClicked(e) {
+      if (!e.data) return;
+      const target = e.event && e.event.target;
+      // A button, link or field in the row does its own thing; selecting text to copy is not a click
+      if (target && target.closest('button, a, input, select, textarea')) return;
+      if (String(window.getSelection() || '').length) return;
+      const invite = tab === 'invites' ? e.data : allRows.find(r => r.key === e.data.key);
+      if (invite) openDetails(invite, tab === 'guests' ? e.data.guest_id : null);
+    }
+
+    const yesNo = v => (v === true ? 'Yes' : v === false ? 'No' : '—');
+    const orDash = v => (v === null || v === undefined || v === '' ? '—' : String(v));
+
+    function detailsList(pairs) {
+      const dl = document.createElement('dl');
+      dl.className = 'details-list';
+      pairs.forEach(([label, value]) => {
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = orDash(value);
+        dl.append(dt, dd);
+      });
+      return dl;
+    }
+
+    function section(title) {
+      const p = document.createElement('p');
+      p.className = 'details-section';
+      p.textContent = title;
+      return p;
+    }
+
+    function guestCard(g, invite, focus) {
+      const card = document.createElement('div');
+      card.className = 'details-guest' + (focus ? ' is-focus' : '');
+      const name = document.createElement('p');
+      name.className = 'details-guest-name';
+      name.textContent = g.name || '(no name)';
+      const pairs = [
+        ['Age', g.is_child ? 'Child (12 or younger)' : 'Adult'],
+        ['Added by', g.source === 'guest' ? 'The guests' : 'Us'],
+        ['Attending', g.attending === null || g.attending === undefined ? 'No answer yet' : yesNo(g.attending)],
+      ];
+      if (g.attending) {
+        pairs.push(['Diet', DIET_LABELS[g.diet] || g.diet], ['Allergies', g.allergies],
+                   ['Choir', yesNo(g.choir)], ['Brunch', yesNo(g.brunch)]);
+        if (invite.pizza_party_invited) pairs.push(['Pizza party', yesNo(g.pizza_party)]);
+      }
+      card.append(name, detailsList(pairs));
+      return card;
+    }
+
+    function openDetails(invite, focusGuestId) {
+      detailsRow = invite;
+      const focus = focusGuestId && (invite.guests || []).find(g => g.id === focusGuestId);
+      $('details-title').textContent = (focus ? focus.name + ' · ' : '') + (invite.display_label || invite.key);
+      $('details-sub').textContent = statusOf(invite) + ' · code ' + invite.key;
+
+      const body = $('details-body');
+      body.textContent = '';
+      body.append(section('Invitation'), detailsList([
+        ['Code', invite.key],
+        ['Link', inviteLink(invite)],
+        ['Addressed to', invite.display_label],
+        ['Label', invite.label],
+        ['Language', LANG_LABELS[invite.language] || invite.language],
+        ['Responsible', invite.responsible],
+        ['Emails', invite.email],
+        ['May add', invite.extras_are_children ? 'Their children'
+                    : (invite.extra_guests_allowed ? invite.extra_guests_allowed + ' more' : 'No one')],
+        ['Pizza invited', yesNo(invite.pizza_party_invited)],
+        ['Created', fmtDate(invite.created_at)],
+      ]));
+
+      body.append(section('Answer'), detailsList([
+        ['Status', statusOf(invite)],
+        ['People coming', invite.responded ? invite.attending_count + ' of ' + (invite.guests || []).length : '—'],
+        ['Comments', invite.notes],
+        ['First opened', fmtDate(invite.first_opened_at)],
+        ['Last opened', fmtDate(invite.last_opened_at)],
+        ['Times opened', invite.open_count || 0],
+        ['First submitted', fmtDate(invite.first_submitted_at)],
+        ['Last submitted', fmtDate(invite.last_submitted_at)],
+        ['Submissions', invite.submission_count || 0],
+        ['History entries', invite.history_count || 0],
+      ]));
+
+      const guests = document.createElement('div');
+      guests.className = 'details-guests';
+      (invite.guests || []).forEach(g => guests.appendChild(guestCard(g, invite, focus && g.id === focus.id)));
+      body.append(section('People (' + (invite.guests || []).length + ')'), guests);
+
+      $('details-modal').hidden = false;
+      const card = body.querySelector('.is-focus');
+      if (card) card.scrollIntoView({ block: 'nearest' });
+    }
+
+    function closeDetails() { $('details-modal').hidden = true; }
+    $('details-close').addEventListener('click', closeDetails);
+    $('details-edit').addEventListener('click', () => { closeDetails(); openModal('edit', detailsRow); });
+    $('details-history').addEventListener('click', () => { closeDetails(); openHistory(detailsRow); });
+    $('details-modal').addEventListener('click', e => {
+      if (e.target === $('details-modal')) closeDetails();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('details-modal').hidden) closeDetails();
+    });
     $('history-close').addEventListener('click', closeHistory);
     $('history-modal').addEventListener('click', e => {
       if (e.target === $('history-modal')) closeHistory();

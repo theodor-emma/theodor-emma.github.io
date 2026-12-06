@@ -138,6 +138,14 @@ starts through `run.sh`.
   the invitation (`nameKey` ignores case, `ß`/`ss` and repeated spaces).
 - The age choice (adult/child) for an added guest can be un-chosen and exposes
   `aria-pressed`.
+- Names and the guests' own comment are marked `translate="no"` + `notranslate`
+  (`keepAsTyped`, and the `.guest-name` / `.invite-label` spans). Otherwise a
+  browser translating the page rewrites them: a child called "Gene" on the French
+  page became "Embarrassed" (French "gêné"). Do the same for any new place that
+  shows a name or a guest's text.
+- Invitations with two or more people skip the yes/no question and open on
+  "who is coming" (`screen-attendance`). Screens fade in, so in tests wait for
+  the button to be visible before clicking.
 
 ## Admin page (`docs/rsvp/admin.html`)
 
@@ -193,6 +201,11 @@ starts through `run.sh`.
   `<…>` the emails, `{…}` the responsible person and `+pizza` the Friday party.
   Lines starting with `#` are ignored. The preview flags bad lines, and saving
   is disabled until they are fixed.
+- **Details window**: clicking a row (not a button in it, and not while text is
+  selected) opens everything about the invitation: settings, link, answer, dates
+  and counts, and a card per person with their full answer. On the Guests tab
+  it opens the guest's invitation with their card highlighted (guest rows carry
+  `guest_id`). It has Edit and History buttons.
 - An invitation with no named guests opens in Edit with one empty row.
   Delete asks for confirmation.
 
@@ -200,6 +213,11 @@ starts through `run.sh`.
 
 The owners keep the guest list in a private spreadsheet. **Do not copy it or
 its link into the repo.**
+
+**Test invitations:** production also holds three sample invitations for
+end-to-end testing, one per language ("TEST – English/Français/Română",
+responsible **Test**). They are not in the sheet: leave them out when comparing
+production with it.
 
 **It was imported into production on 2026-11-30** (161 invitations, one bulk
 request). Bulk adds never check for duplicates, so for later changes edit the
