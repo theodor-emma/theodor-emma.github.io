@@ -299,6 +299,8 @@ body.photo::before {
   margin-bottom: 1.4rem;
   line-height: 1.5;
 }
+.rsvp-deadline sup { font-size: 0.65em; line-height: 0; }
+#screen-already .rsvp-deadline { margin: 1rem 0 0; }
 
 /* ── Attendance rows (one line per person on the invitation) ── */
 .guest-rows {

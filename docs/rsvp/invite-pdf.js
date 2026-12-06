@@ -20,6 +20,7 @@ window.InvitePDF = (function () {
       ceremony:     { label: 'Ceremony', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
       reception:    { label: 'Reception', place: 'Château de Beauvoir, Bourbonnais, France', url: CHATEAU_URL },
       rsvpTitle:    'Please reply',
+      replyBy:      'Please reply by 1 March 2027',
       rsvpHint:     'Scan the code, or visit',
       codeLabel:    'Invitation code',
       plusOne:      'and the guest of your choice',
@@ -33,6 +34,7 @@ window.InvitePDF = (function () {
       ceremony:     { label: 'Cérémonie', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
       reception:    { label: 'Réception', place: 'Château de Beauvoir, Bourbonnais, France', url: CHATEAU_URL },
       rsvpTitle:    'Réponse souhaitée',
+      replyBy:      'Merci de répondre avant le 1er mars 2027',
       rsvpHint:     'Scannez le code, ou rendez-vous sur',
       codeLabel:    'Code d’invitation',
       plusOne:      'et la personne de votre choix',
@@ -46,6 +48,7 @@ window.InvitePDF = (function () {
       ceremony:     { label: 'Ceremonia', place: 'Église Saint-Joseph, Dompierre-sur-Besbre, France', url: CHURCH_URL },
       reception:    { label: 'Recepția', place: 'Château de Beauvoir, Bourbonnais, Franța', url: CHATEAU_URL },
       rsvpTitle:    'Vă rugăm să confirmați',
+      replyBy:      'Până la 1 martie 2027',
       rsvpHint:     'Scanați codul sau accesați',
       codeLabel:    'Codul invitației',
       plusOne:      'și persoana pe care o doriți',
@@ -230,6 +233,7 @@ window.InvitePDF = (function () {
     }
     const text = el('div', 'ic-rsvp-text');
     text.appendChild(el('p', 'ic-rsvp-title', s.rsvpTitle));
+    text.appendChild(el('p', 'ic-rsvp-hint ic-rsvp-deadline', s.replyBy));
     text.appendChild(el('p', 'ic-rsvp-hint', s.rsvpHint));
     text.appendChild(el('p', 'ic-rsvp-url', prettyBase(o.baseUrl)));
     text.appendChild(el('p', 'ic-label', s.codeLabel));

@@ -143,6 +143,11 @@ starts through `run.sh`.
   browser translating the page rewrites them: a child called "Gene" on the French
   page became "Embarrassed" (French "gêné"). Do the same for any new place that
   shows a name or a guest's text.
+- **Reply deadline (1 March 2027)** is written by hand in two files: in
+  `docs/rsvp/index.html` ("Please reply by …" on the first two screens and "You
+  can change your answer until …" on the summary, in three languages each), and
+  as `replyBy` in the three `STRINGS` of `docs/rsvp/invite-pdf.js` (the PDF). Change
+  the date in both. It is only shown: answers are still accepted after it.
 - Invitations with two or more people skip the yes/no question and open on
   "who is coming" (`screen-attendance`). Screens fade in, so in tests wait for
   the button to be visible before clicking.
