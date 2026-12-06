@@ -31,7 +31,9 @@ def test_twenty_failures_in_an_hour_block_for_the_hour():
 def test_ipv4_counts_per_address():
     limiter = FailureLimiter()
     assert FailureLimiter.address("::ffff:203.0.113.9") == IP
-    assert FailureLimiter.address("testclient") is None
+    # Unparsable addresses share one count instead of escaping the limit
+    assert FailureLimiter.address("testclient") == "unparsable"
+    assert FailureLimiter.address("") == "unparsable"
     fail(limiter, 10, at=0)
     assert limiter.blocked("::ffff:203.0.113.9", now=1)
     assert not limiter.blocked("203.0.113.10", now=1)
@@ -73,3 +75,18 @@ def test_memory_stays_bounded():
     for i in range(1000):
         limiter.record_failure(f"10.0.{i // 256}.{i % 256}", now=i)
     assert len(limiter._failures) <= 101
+
+
+def test_a_forged_address_cannot_switch_the_limit_off():
+    limiter = FailureLimiter()
+    fail_at = lambda host: limiter.attempt(host, failed=True, now=0)
+    results = [fail_at(f"garbage-{i}") for i in range(12)]
+    assert results[-1] is True          # all counted together, so blocked
+
+
+def test_the_code_limiter_counts_per_code():
+    from rate_limit import CodeLimiter
+    limiter = CodeLimiter(limits=((60, 3),))
+    assert [limiter.attempt("ABCD2345", failed=True, now=t) for t in range(4)] == [False, False, False, True]
+    assert limiter.attempt("WXYZ7777", failed=True, now=4) is False    # another code is not affected
+    assert limiter.attempt("ABCD2345", failed=True, now=61) is False   # the window moved on

@@ -74,7 +74,8 @@ cp .env.sample .env
 | --- | --- |
 | `MONGODB_URI` | `mongodb://localhost:27017` for the container above. |
 | `MONGODB_DB` | Database name, `wedding`. |
-| `CORS_ORIGINS` | Comma-separated origins, or `*` locally. |
+| `CORS_ORIGINS` | Comma-separated origins, or `*` locally. Left out, only the live site (`theodor-emma.fr`, `www.`, `theodor-emma.github.io`) may call the API. |
+| `API_DOCS` | `1` turns on the interactive API docs at `/docs`. Off by default, so production does not publish them. |
 | `ADMIN_SECRET` | The password for the admin dashboard. **The backend refuses to start if it is empty**, so put something in it. |
 | `DUMP_DIR` | Optional. Where the database dumps go; `backend/dumps/` by default. |
 | `DUMP_INTERVAL_SECONDS` | Optional. How often to dump the database; `3600` by default, `0` turns dumps off. |
@@ -87,6 +88,12 @@ A dump identical to the latest one is skipped, so files only pile up when answer
 change. They hold every guest's answers: `backend/dumps/` is git-ignored and the
 files are readable by their owner only. To read one back, see `backend/backup.py`.
 Old dumps are never deleted automatically.
+
+Next to the dumps, `audit.jsonl` (or `AUDIT_LOG`) records every change as it
+happens, one JSON line each: invitations created, edited, cleared or deleted
+(a deleted one is kept whole), guest submissions with what changed, and each
+opening of an invitation. It is append-only and private like the dumps; see
+`backend/audit.py` to read it back.
 
 ### 3. Start it
 
@@ -104,7 +111,8 @@ to override it. (`--public` binds `0.0.0.0` instead, for testing from a phone
 on the same network — the same file maps a private LAN IP to port 8000 on that
 host.)
 
-Interactive API docs come with FastAPI, at <http://127.0.0.1:8000/docs>.
+Interactive API docs come with FastAPI, at <http://127.0.0.1:8000/docs>, when
+`.env` has `API_DOCS=1` (as `.env.sample` does).
 
 ### 4. Some invitations to play with
 

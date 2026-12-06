@@ -1,13 +1,14 @@
-from fastapi import Depends, FastAPI, HTTPException, Path, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import datetime, timezone
 from typing import Annotated, Optional, List
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
+import logging
 import os
 import pathlib
 import secrets
@@ -22,6 +23,7 @@ from invite_model import (
     MAX_LABEL_LEN,
     MAX_NAME_LEN,
     MAX_NAMED_GUESTS,
+    MAX_NOTES_BYTES,
     MAX_NOTES_LEN,
     MAX_RSVP_TEXT_LEN,
     admin_history,
@@ -37,8 +39,9 @@ from invite_model import (
     responded,
 )
 
+from audit import AuditLog
 from backup import PeriodicDumper
-from rate_limit import FailureLimiter
+from rate_limit import CodeLimiter, FailureLimiter
 
 load_dotenv()
 
@@ -53,10 +56,18 @@ MAX_BULK = 200
 # Skipped when nothing changed since the last one.
 DUMP_INTERVAL = float(os.getenv("DUMP_INTERVAL_SECONDS", "3600"))
 DUMP_DIR = pathlib.Path(os.getenv("DUMP_DIR") or pathlib.Path(__file__).parent / "dumps")
+# Every change, as it happens (see audit.py); next to the dumps unless told otherwise
+AUDIT = AuditLog(os.getenv("AUDIT_LOG") or DUMP_DIR / "audit.jsonl")
 
 
 @asynccontextmanager
 async def lifespan(app):
+    try:
+        # Every request looks an invitation up by its code: without an index,
+        # each one reads the whole collection
+        invites.create_index("key", unique=True)
+    except PyMongoError:
+        logging.getLogger("uvicorn.error").exception("Could not create the index on invites.key")
     dumper = PeriodicDumper(db, DUMP_DIR, DUMP_INTERVAL) if DUMP_INTERVAL > 0 else None
     if dumper:
         dumper.start()
@@ -65,11 +76,21 @@ async def lifespan(app):
         dumper.stop()
 
 
-app = FastAPI(title="Wedding RSVP API", lifespan=lifespan)
+# The interactive API docs describe every route to anyone: only when asked (locally)
+API_DOCS = os.getenv("API_DOCS", "0") == "1"
+app = FastAPI(
+    title="Wedding RSVP API", lifespan=lifespan,
+    docs_url="/docs" if API_DOCS else None,
+    redoc_url="/redoc" if API_DOCS else None,
+    openapi_url="/openapi.json" if API_DOCS else None,
+)
+
+DEFAULT_CORS_ORIGINS = "https://theodor-emma.fr,https://www.theodor-emma.fr,https://theodor-emma.github.io"
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
+    # Only the site itself, unless the environment says otherwise ("*" locally)
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",") if o.strip()],
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
@@ -159,6 +180,14 @@ class RSVPRequest(StrictModel):
     guests: List[GuestAnswer] = Field(default_factory=list, max_length=MAX_GUESTS)
     notes:  str = Field("", max_length=MAX_NOTES_LEN)
 
+    @field_validator("notes")
+    @classmethod
+    def notes_fit_in_bytes(cls, value: str) -> str:
+        # The limit above counts characters; one can take 4 bytes
+        if len(value.encode("utf-8")) > MAX_NOTES_BYTES:
+            raise ValueError(f"notes are longer than {MAX_NOTES_BYTES} bytes")
+        return value
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 # Wrong admin keys per address: at most 10 a minute and 30 an hour. Once blocked,
@@ -166,11 +195,21 @@ class RSVPRequest(StrictModel):
 admin_limiter = FailureLimiter(limits=((60, 10), (3600, 30)))
 
 
-def require_admin(request: Request, admin_key: str = "") -> None:
-    """Dependency for every admin route: the secret, from an address not guessing it."""
+def require_admin(
+    request: Request,
+    admin_key: str = "",
+    x_admin_key: Annotated[str, Header(alias="X-Admin-Key")] = "",
+) -> None:
+    """Dependency for every admin route: the secret, from an address not guessing it.
+
+    The admin page sends the key as the X-Admin-Key header, which servers do not
+    log. The `admin_key` query parameter still works for scripts, but ends up in
+    access logs.
+    """
     host = request.client.host if request.client else ""
+    key = x_admin_key or admin_key or ""
     # Bytes, so that a non-ASCII key is simply wrong instead of a TypeError
-    wrong = not secrets.compare_digest((admin_key or "").encode(), ADMIN_SECRET.encode())
+    wrong = not secrets.compare_digest(key.encode(), ADMIN_SECRET.encode())
     if admin_limiter.attempt(host, failed=wrong):
         raise HTTPException(status_code=429, detail="Too many wrong admin keys. Try again later.")
     if wrong:
@@ -180,12 +219,15 @@ def require_admin(request: Request, admin_key: str = "") -> None:
 AdminAccess = Annotated[None, Depends(require_admin)]
 
 
-def load_invite(key: str) -> dict:
+def load_invite(key: str, with_history: bool = True) -> dict:
     cleaned = clean_key(key)
+    # The history can be the largest part of the document, and only the admin
+    # routes need it: guest requests leave it in the database
+    fields = {"_id": 0} if with_history else {"_id": 0, "history": 0}
     # The exact code first: older codes may contain characters the map rewrites
-    doc = invites.find_one({"key": cleaned}, {"_id": 0}) if cleaned else None
+    doc = invites.find_one({"key": cleaned}, fields) if cleaned else None
     if not doc and cleaned:
-        doc = invites.find_one({"key": canonical_key(cleaned)}, {"_id": 0})
+        doc = invites.find_one({"key": canonical_key(cleaned)}, fields)
     if not doc:
         raise HTTPException(status_code=404, detail="Invite not found")
     return normalize_invite(doc)
@@ -193,32 +235,51 @@ def load_invite(key: str) -> dict:
 
 # Unknown codes per IPv4 address or IPv6 /64 network: at most 10 a minute and 20 an hour
 guess_limiter = FailureLimiter()
+# Every guest request per invitation code, valid or not: at most 30 a minute, 300 an hour
+code_limiter = CodeLimiter(limits=((60, 30), (3600, 300)))
 
 
 def guest_invite(key: str, request: Request) -> dict:
     """`load_invite` for the guest routes, which refuse an address guessing codes."""
     host = request.client.host if request.client else ""
-    if guess_limiter.blocked(host):
+    if guess_limiter.blocked(host) or code_limiter.attempt(clean_key(key), failed=True):
         raise HTTPException(
             status_code=429,
             detail="Too many attempts. Please wait a few minutes and try again.",
         )
     try:
-        return load_invite(key)
+        return load_invite(key, with_history=False)
     except HTTPException as exc:
         if exc.status_code == 404:
             guess_limiter.record_failure(host)
         raise
 
 
+NOTES_IN_HISTORY = 500   # characters of the guests' message kept in each history/audit entry
+
+
+def shorten_notes(changes: list) -> list:
+    """A long message would be copied whole into every entry: keep its start and length."""
+    def short(text):
+        if isinstance(text, str) and len(text) > NOTES_IN_HISTORY:
+            return f"{text[:NOTES_IN_HISTORY]}… ({len(text)} characters)"
+        return text
+    return [
+        {**c, "from": short(c["from"]), "to": short(c["to"])}
+        if c.get("field") == "notes" and "guest_id" not in c else c
+        for c in changes
+    ]
+
+
 def save_changes(invite: dict, update: dict, actor: str, unset: tuple = (),
                  inc: Optional[dict] = None, always_log: bool = False,
-                 action: str = "") -> None:
+                 action: str = "", extra_changes: tuple = ()) -> None:
     """Write `update`, and add what it changed to the invitation's history.
 
     `always_log` adds an entry even when nothing changed, so that every guest
     submission shows up in the history. `action` names what happened when it was
-    more than an edit (e.g. "cleared").
+    more than an edit (e.g. "cleared"). `extra_changes` are recorded on top of
+    the tracked fields (e.g. the opening counts a reset forgets).
     """
     operations: dict = {"$set": update}
     if unset:
@@ -226,14 +287,18 @@ def save_changes(invite: dict, update: dict, actor: str, unset: tuple = (),
     if inc:
         operations["$inc"] = inc
 
-    changes = invite_changes(invite, {**invite, **update})
-    if changes or always_log:
+    changes = shorten_notes(invite_changes(invite, {**invite, **update}) + list(extra_changes))
+    logged = bool(changes or always_log)
+    if logged:
         entry = {"at": datetime.now(timezone.utc), "by": actor, "changes": changes}
         if action:
             entry["action"] = action
         operations["$push"] = {"history": {"$each": [entry], "$slice": -MAX_HISTORY}}
 
     invites.update_one({"key": invite["key"]}, operations)
+    if logged:
+        kind = "clear" if action == "cleared" else ("rsvp" if actor == "guest" else "edit")
+        AUDIT.record(kind, invite["key"], actor, changes=changes)
 
 
 def named_guests(guests: list) -> list:
@@ -349,6 +414,7 @@ def get_invite(key: InviteKey, request: Request):
         {"key": invite["key"]},
         {"$set": {"last_opened_at": datetime.now(timezone.utc)}, "$inc": {"open_count": 1}},
     )
+    AUDIT.record("open", invite["key"], "guest")
     return public_invite(invite)
 
 
@@ -424,6 +490,7 @@ def create_invite(body: NewInviteRequest, _: AdminAccess):
 
     invite = build_invite(body)
     invites.insert_one(dict(invite))
+    AUDIT.record("create", invite["key"], "admin", invite=invite)
     return admin_invite(invite)
 
 
@@ -445,6 +512,8 @@ def create_invites(body: BulkInviteRequest, _: AdminAccess):
         raise HTTPException(status_code=400, detail="; ".join(problems[:10]))
 
     invites.insert_many([dict(inv) for inv in built])
+    for inv in built:
+        AUDIT.record("create", inv["key"], "admin", invite=inv, bulk=len(built))
     return {"created": [admin_invite(inv) for inv in built]}
 
 
@@ -506,36 +575,45 @@ def edit_invite(key: str, body: EditInviteRequest, _: AdminAccess):
 
 @app.post("/admin/invites/{key}/clear")
 def clear_answer(key: str, _: AdminAccess):
-    """Forget the guests' reply, as if they had never answered.
+    """Forget the guests' reply, as if they had never opened the invitation.
 
     Every invited guest goes back to "no answer", the people the guests added
-    themselves and their notes are removed. The invitation, its code, who is on
-    it, the opening counts and the history stay; the history records the reset.
+    themselves and their notes are removed, and when it was opened or submitted
+    (and how often) is forgotten. The invitation, its code, who is on it and the
+    history stay; the history records the reset, with the dates and counts it
+    forgot.
     """
     invite = load_invite(key)
-    if not responded(invite):
-        raise HTTPException(status_code=400, detail="This invitation has no answer to clear")
+    if not responded(invite) and not invite.get("open_count") and not invite.get("first_opened_at"):
+        raise HTTPException(status_code=400, detail="This invitation was never opened or answered")
 
     guests = [
         {**g, "attending": None, "diet": "none", "allergies": "",
          "choir": False, "brunch": False, "pizza_party": False}
         for g in invite["guests"] if g["source"] == "host"
     ]
+    tracking = ("first_opened_at", "last_opened_at", "open_count",
+                "first_submitted_at", "last_submitted_at", "submission_count")
     update = {
-        "guests":             guests,
-        "notes":              "",
-        "first_submitted_at": None,
-        "last_submitted_at":  None,
+        "guests": guests,
+        "notes":  "",
+        **{field: (0 if field.endswith("_count") else None) for field in tracking},
     }
+    forgotten = tuple(
+        {"field": field, "from": invite.get(field), "to": update[field]}
+        for field in tracking if invite.get(field) != update[field]
+    )
     save_changes(invite, update, "admin", unset=("responded_at",),
-                 always_log=True, action="cleared")
+                 always_log=True, action="cleared", extra_changes=forgotten)
     return admin_invite({**invite, **update})
 
 
 @app.delete("/admin/invites/{key}")
 def delete_invite(key: str, _: AdminAccess):
 
-    result = invites.delete_one({"key": clean_key(key)})
-    if result.deleted_count == 0:
+    # Taken out whole, so the log keeps what nothing else will
+    gone = invites.find_one_and_delete({"key": clean_key(key)}, projection={"_id": 0})
+    if gone is None:
         raise HTTPException(status_code=404, detail="Invite not found")
+    AUDIT.record("delete", gone["key"], "admin", invite=gone)
     return {"success": True}

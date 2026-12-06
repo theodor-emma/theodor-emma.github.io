@@ -18,6 +18,8 @@ from collections import deque
 # (window in seconds, failures allowed in it)
 DEFAULT_LIMITS = ((60, 10), (3600, 20))
 
+UNPARSABLE = "unparsable"
+
 
 class FailureLimiter:
     def __init__(self, limits=DEFAULT_LIMITS, max_tracked: int = 10_000):
@@ -29,11 +31,15 @@ class FailureLimiter:
 
     @staticmethod
     def address(host: str):
-        """What to count for `host`: its IPv4 address, its IPv6 /64, or None if unparsable."""
+        """What to count for `host`: its IPv4 address or its IPv6 /64.
+
+        Anything unparsable is counted under one shared name rather than not at
+        all, so a broken or forged address can never switch the limit off.
+        """
         try:
             ip = ipaddress.ip_address(host or "")
         except ValueError:
-            return None
+            return UNPARSABLE
         if ip.version == 6:
             if ip.ipv4_mapped:      # an IPv4 client seen through an IPv6 socket
                 return str(ip.ipv4_mapped)
@@ -105,6 +111,19 @@ class FailureLimiter:
             for address in by_last[: len(by_last) // 2]:
                 del self._failures[address]
 
-    def reset(self) -> None:
+    def reset(self) -> None:  # noqa: D401 (kept last for the subclass below)
         with self._lock:
             self._failures.clear()
+
+
+class CodeLimiter(FailureLimiter):
+    """Counts requests per invitation code instead of per address.
+
+    Someone holding a valid code could otherwise hammer the guest routes, each
+    request a database write and an audit line. Generous for real guests (a
+    family opening and answering a few times), and a flood stops at once.
+    """
+
+    @staticmethod
+    def address(code: str):
+        return code or UNPARSABLE

@@ -45,6 +45,7 @@ MAX_NAMED_GUESTS = 12    # people the hosts name on one invitation
 MAX_EXTRA_GUESTS = 8     # people the invitees may add themselves
 MAX_RSVP_TEXT_LEN = 99   # any text a guest sends through the RSVP API, except the notes
 MAX_NOTES_LEN = 19_999   # the guests' special instructions
+MAX_NOTES_BYTES = 40_000  # the same in bytes: a character can take up to 4
 MAX_NAME_LEN = MAX_RSVP_TEXT_LEN   # guests may correct their name, so the limits must agree
 MAX_EMAIL_LEN = 320      # one or a few addresses, comma-separated
 MAX_LABEL_LEN = 120

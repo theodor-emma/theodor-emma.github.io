@@ -352,20 +352,40 @@ def test_clearing_an_answer_forgets_the_reply_but_not_the_invitation(api, family
     stored = api.stored(family["key"])
     assert stored["key"] == family["key"] and stored["label"] == "Famille Duval"
     assert stored["extra_guests_allowed"] == 2
-    assert (stored["open_count"], stored["submission_count"]) == (1, 1)   # kept
-    assert stored["history"][-1]["action"] == "cleared"
-    assert stored["history"][-1]["by"] == "admin"
+    # As if never opened: dates and counts are forgotten…
+    assert (stored["open_count"], stored["submission_count"]) == (0, 0)
+    assert stored["first_opened_at"] is None and stored["last_opened_at"] is None
+    row = next(r for r in api.responses().json() if r["key"] == family["key"])
+    assert row["last_opened_at"] is None and row["first_opened_at"] is None
+    # …but the history keeps what they were
+    entry = stored["history"][-1]
+    assert entry["action"] == "cleared" and entry["by"] == "admin"
+    forgot = {c["field"]: c for c in entry["changes"] if "guest_id" not in c}
+    assert forgot["open_count"]["from"] == 1 and forgot["open_count"]["to"] == 0
+    assert forgot["submission_count"]["from"] == 1
+    assert forgot["last_opened_at"]["from"] is not None and forgot["last_opened_at"]["to"] is None
+    history = api.client.get(f"/admin/invites/{family['key']}/history", params=ADMIN).json()
+    assert history[0]["action"] == "cleared"
 
     # The guests see a fresh form and can answer again
     page = api.invite(family["key"]).json()
     assert page["responded"] is False and page["notes"] == ""
     api.answer(family["key"], [answer_for(family, 0)])
-    assert api.stored(family["key"])["submission_count"] == 2
+    assert api.stored(family["key"])["submission_count"] == 1
 
 
-def test_an_invitation_without_an_answer_has_nothing_to_clear(api, single):
+def test_an_untouched_invitation_has_nothing_to_clear(api, single):
     assert clear(api, single["key"]).status_code == 400
     assert api.stored(single["key"])["history"] == []
+
+
+def test_an_invitation_only_opened_can_be_reset(api, single):
+    api.invite(single["key"]); api.invite(single["key"])
+    assert clear(api, single["key"]).status_code == 200
+    stored = api.stored(single["key"])
+    assert (stored["open_count"], stored["last_opened_at"], stored["first_opened_at"]) == (0, None, None)
+    assert {c["field"] for c in stored["history"][-1]["changes"]} == {
+        "first_opened_at", "last_opened_at", "open_count"}
 
 
 def test_clearing_needs_the_admin_key_and_a_real_invitation(api, single):
@@ -417,3 +437,30 @@ def test_the_right_admin_key_never_counts(client):
 
 def test_a_non_ascii_admin_key_is_just_wrong(client):
     assert client.get("/admin/responses", params={"admin_key": "é"}).status_code == 403
+
+
+# ── Where the key travels ─────────────────────────────────────────────────────
+
+def test_the_key_can_come_as_a_header(client):
+    assert client.get("/admin/responses", headers={"X-Admin-Key": "test-admin-secret"}).status_code == 200
+    assert client.get("/admin/responses", headers={"X-Admin-Key": "wrong"}).status_code == 403
+    assert client.get("/admin/responses").status_code == 403
+
+
+def test_the_header_wins_over_the_query(client):
+    res = client.get("/admin/responses", params={"admin_key": "wrong"},
+                     headers={"X-Admin-Key": "test-admin-secret"})
+    assert res.status_code == 200
+
+
+def test_the_api_docs_are_off_unless_asked(client):
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
+def test_the_index_on_the_code_is_created_at_startup(collection):
+    import main
+    from fastapi.testclient import TestClient
+    with TestClient(main.app):
+        pass
+    assert any(spec.get("key") == [("key", 1)] and spec.get("unique") for spec in collection.index_information().values())

@@ -347,9 +347,22 @@ def test_too_many_wrong_codes_lock_the_address_out(api, single):
     assert api.rsvp(single["key"], []).status_code == 429
 
 
-def test_opening_a_real_invitation_never_counts(api, single):
-    for _ in range(40):
+def test_opening_a_real_invitation_never_counts_as_guessing(api, single):
+    for _ in range(25):
         assert api.invite(single["key"]).status_code == 200
+
+
+def test_one_code_cannot_flood_the_guest_routes(api, single, family):
+    # 30 requests a minute per code, whatever the route
+    statuses = [api.invite(single["key"]).status_code for _ in range(20)]
+    statuses += [api.rsvp(single["key"], [answer_for(single, 0)]).status_code for _ in range(10)]
+    assert set(statuses) == {200}
+    assert api.invite(single["key"]).status_code == 429
+    assert api.client.get(f"/invite/{single['key']}/gift").status_code == 429
+    assert api.rsvp(single["key"], [answer_for(single, 0)]).status_code == 429
+    # Other invitations and the admin are not affected
+    assert api.invite(family["key"]).status_code == 200
+    assert api.responses().status_code == 200
 
 
 def test_another_address_is_not_affected(api, single):
@@ -444,7 +457,10 @@ def test_replying_with_the_same_answers_is_logged_without_changes(api, plus_one)
     assert api.invite(plus_one["key"]).json()["guests"][1]["id"] == guest_id
 
 
-def test_history_keeps_only_the_last_hundred_changes(api, single):
+def test_history_keeps_only_the_last_hundred_changes(api, single, monkeypatch):
+    import main
+    from rate_limit import CodeLimiter
+    monkeypatch.setattr(main, "code_limiter", CodeLimiter(limits=((60, 1000),)))
     for i in range(105):
         api.answer(single["key"], [answer_for(single, 0)], notes=f"note {i}")
     history = api.stored(single["key"])["history"]
@@ -531,3 +547,35 @@ def test_a_database_outage_is_reported_as_unavailable(client, monkeypatch):
     res = client.get("/invite/ANYKEY22")
     assert res.status_code == 503
     assert res.json()["detail"] == "Database unavailable"
+
+
+# ── Size: one invitation cannot be inflated ──────────────────────────────────
+
+def test_guest_requests_do_not_read_the_history(api, single, collection):
+    api.answer(single["key"], [answer_for(single, 0)], notes="x")
+    calls = []
+    real_find_one = collection.find_one
+    def spy(filter, projection=None, *a, **kw):
+        calls.append(projection)
+        return real_find_one(filter, projection, *a, **kw)
+    collection.find_one = spy
+    api.invite(single["key"]); api.client.get(f"/invite/{single['key']}/gift")
+    api.answer(single["key"], [answer_for(single, 0)], notes="y")
+    assert calls and all(p and p.get("history") == 0 for p in calls)
+
+
+def test_long_notes_are_shortened_in_the_history_and_audit(api, single, audit):
+    long = "é" * 5000
+    api.answer(single["key"], [answer_for(single, 0)], notes=long)
+    assert api.stored(single["key"])["notes"] == long          # the answer itself is whole
+    change = next(c for c in api.stored(single["key"])["history"][-1]["changes"] if c["field"] == "notes")
+    assert change["to"].startswith("é" * 500) and change["to"].endswith("(5000 characters)")
+    logged = next(c for c in audit.entries()[-1]["changes"] if c["field"] == "notes")
+    assert logged["to"] == change["to"]
+
+
+def test_notes_are_capped_in_bytes_too(api, single):
+    import main
+    emoji = "😀" * (main.MAX_NOTES_BYTES // 4 + 1)   # under the character limit, over the byte limit
+    assert len(emoji) <= main.MAX_NOTES_LEN
+    assert api.rsvp(single["key"], [answer_for(single, 0)], notes=emoji).status_code == 422

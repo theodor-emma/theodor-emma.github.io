@@ -42,10 +42,19 @@ def collection(monkeypatch):
 TEST_IP = "203.0.113.5"
 
 
+@pytest.fixture(autouse=True)
+def audit(monkeypatch, tmp_path):
+    """Each test writes its audit log to a file of its own, never into the repo."""
+    log = main.AuditLog(tmp_path / "audit.jsonl")
+    monkeypatch.setattr(main, "AUDIT", log)
+    return log
+
+
 @pytest.fixture
 def client(collection):
     main.guess_limiter.reset()
     main.admin_limiter.reset()
+    main.code_limiter.reset()
     return TestClient(main.app, client=(TEST_IP, 50000))
 
 

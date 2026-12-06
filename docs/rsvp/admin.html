@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Cinzel:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="invite-card.css" />
-  <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.min.js"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.min.js" integrity="sha384-4h7f/QzMaQuP/2DCJ4zcUcQzIZ3I9WCVELPmW/umU53xAtAlTH5ym7A/qtFqzhxb" crossorigin="anonymous"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js" integrity="sha384-HGmnkDZJy7mRkoARekrrj0VjEFSh9a0Z8qxGri/kTTAJkgR8hqD1lHsYSh3JdzRi" crossorigin="anonymous"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -680,7 +680,7 @@
       <p class="modal-msg" id="modal-msg"></p>
       <div class="modal-actions">
         <button id="modal-clear" class="btn btn-danger" hidden
-          title="Forget the guests' reply, as if they had never answered">Clear answer</button>
+          title="Forget the guests' reply and when they opened it, as if they never had">Clear answer</button>
         <button id="modal-cancel" class="btn btn-quiet">Cancel</button>
         <button id="modal-save" class="btn btn-primary">Save</button>
       </div>
@@ -1351,12 +1351,13 @@ Alexandru Ionescu +1 [ro]"></textarea>
     }
 
     async function api(path, options) {
-      const glue = path.includes('?') ? '&' : '?';
-      const url  = API_BASE + path + glue + 'admin_key=' + encodeURIComponent(adminKey);
+      // The key goes in a header: an address (query string) ends up in server logs
+      const opts = Object.assign({}, options);
+      opts.headers = Object.assign({}, opts.headers, { 'X-Admin-Key': adminKey });
 
       let res;
       try {
-        res = await fetch(url, options);
+        res = await fetch(API_BASE + path, opts);
       } catch (e) {
         throw apiError('unreachable', 0);          // DNS, connection refused, CORS…
       }
@@ -1563,7 +1564,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
       $('f-children').checked = !!(row && row.extras_are_children);
       $('f-extra').value    = (row && !row.extras_are_children && row.extra_guests_allowed) || 0;
       $('f-extra-field').hidden = $('f-children').checked;
-      $('modal-clear').hidden = !(mode === 'edit' && row && row.last_submitted_at);
+      // Answered, or at least opened: there is something to forget
+      $('modal-clear').hidden = !(mode === 'edit' && row && (row.last_submitted_at || row.open_count));
       modalRow = row || null;
 
       $('invite-modal').hidden = false;
@@ -1650,7 +1652,8 @@ Alexandru Ionescu +1 [ro]"></textarea>
         + (added === 1 ? ', the person they added is removed'
           : added ? `, the ${added} people they added are removed` : '')
         + (row.notes ? ', and their message is deleted' : '')
-        + '.\nThe invitation, its code and its history stay. This cannot be undone.';
+        + '.\nWhen it was opened and submitted is forgotten too, as if never opened.'
+        + '\nThe invitation, its code and its history stay. This cannot be undone.';
       if (!confirm(warning)) return;
 
       const btn = $('modal-clear');
@@ -1898,6 +1901,9 @@ Alexandru Ionescu +1 [ro]"></textarea>
       pizza_party_invited: 'Pizza invited', notes: 'Comments',
       name: 'Name', source: 'Added by', is_child: 'Child', attending: 'Attending', diet: 'Diet',
       allergies: 'Allergies', choir: 'Choir', brunch: 'Brunch', pizza_party: 'Pizza party',
+      first_opened_at: 'First opened', last_opened_at: 'Last opened', open_count: 'Times opened',
+      first_submitted_at: 'First submitted', last_submitted_at: 'Last submitted',
+      submission_count: 'Submissions',
     };
 
     function historyValue(field, value) {
@@ -1908,6 +1914,7 @@ Alexandru Ionescu +1 [ro]"></textarea>
       if (field === 'diet')     return DIET_LABELS[value] || value;
       if (field === 'language') return LANG_LABELS[value] || value;
       if (field === 'source')   return value === 'guest' ? 'The guests' : 'Us';
+      if (field.endsWith('_at')) return fmtDate(value);
       return String(value);
     }
 

@@ -45,7 +45,19 @@ and what is still open.
 - Codes come from `KEY_ALPHABET`, which avoids look-alike characters; typed
   look-alikes (`0/O/Q`, `1/I/L`, …) are corrected (`canonical_key`).
 - Unknown codes are rate-limited per IPv4 address or per IPv6 /64
-  (`guess_limiter`, 10/min and 20/h, `backend/rate_limit.py`).
+  (`guess_limiter`, 10/min and 20/h, `backend/rate_limit.py`). An address that
+  can't be parsed is counted under one shared name, never let through.
+- Every guest request (open, rsvp, gift) also counts against its code
+  (`code_limiter`, 30/min and 300/h per code). Someone holding one valid code
+  cannot flood the database or the audit log, and other invitations are
+  unaffected.
+- Guest requests load the invitation without its `history`
+  (`load_invite(..., with_history=False)`): only admin routes read it.
+- The guests' message is capped at 19,999 characters and 40,000 bytes. History
+  and audit entries keep only its first 500 characters plus its length
+  (`shorten_notes`), so resubmitting a long message cannot inflate the
+  document.
+- At startup the backend ensures a unique index on `invites.key`.
 - The guest API (`public_invite`) returns only what the form needs: never the
   emails, the responsible person, the tracking fields or the history. `notes`
   are the guests' own special instructions, so they are returned.
@@ -61,25 +73,41 @@ first; the admin page shows it in a "View (n)" window.
 
 ### Admin API
 
-- Every admin route takes the secret as the `admin_key` query parameter and goes
-  through the `AdminAccess` dependency (`require_admin`): constant-time
+- Every admin route takes the secret as the `X-Admin-Key` header (what the admin
+  page sends, so it never lands in access logs) or, for scripts, the `admin_key`
+  query parameter. The header wins. It goes through the `AdminAccess`
+  dependency (`require_admin`): constant-time
   comparison on bytes, then `admin_limiter` (10 wrong keys/min, 30/h per
   address; checking and counting happen in one locked step, `attempt()`).
 - Routes: `GET /admin/responses`, `POST /admin/invites`, `POST /admin/invites/bulk`,
   `PATCH /admin/invites/{key}`, `DELETE /admin/invites/{key}`,
   `GET /admin/invites/{key}/history`, `POST /admin/invites/{key}/clear`.
-- **Clear answer** (`POST …/clear`, "Clear answer" in the Edit window, shown only
-  when there is a reply): every invited guest goes back to "no answer" (attending,
-  diet, allergies, choir, brunch, pizza reset), guests the invitees added and
-  their message are removed, the submission dates are emptied. The code, the
-  people invited, opening/submission counts and the history stay; the history
-  gets an entry with `"action": "cleared"`. 400 when there is no reply.
+- **Clear answer** (`POST …/clear`, "Clear answer" in the Edit window, shown when
+  the invitation was answered or at least opened): the invitation goes back to
+  "never opened". Every invited guest goes back to "no answer" (attending, diet,
+  allergies, choir, brunch and pizza are reset), and the guests the invitees added
+  and their message are removed. First/last opened, first/last submitted and both
+  counts are emptied. The code, the people invited and the history stay. The
+  history gets an entry with `"action": "cleared"` whose changes include the
+  dates and counts that were forgotten. Returns 400 for an invitation never
+  opened or answered.
 - **Emails**: the `email` field holds one or several addresses as a plain string,
   `"a@x.fr, b@y.fr"`. `clean_email` splits on commas and semicolons, drops what
   is not plausibly an address, drops repeats (ignoring case) and caps the total at
   320 characters. The admin page shows them as plain text, with no `mailto:` links
   and no sending: invitations will mostly go out over WhatsApp, so emails are only
   a reference.
+
+### Audit log
+
+`backend/audit.py`: every change is appended as one JSON line (relaxed Extended
+JSON) to `AUDIT_LOG`, by default `DUMP_DIR/audit.jsonl`. The actions are `create`
+(the whole invitation; bulk adds log one line each, with `bulk`), `edit`, `clear`
+and `rsvp` (field-by-field changes; every guest submission is logged, even an
+unchanged one), `open`, and `delete` (the whole invitation as it was). The file
+is mode 0600 in a 0700 folder, is never rotated, and a write failure is logged
+without failing the request. Tests point it at a temporary file (the autouse
+`audit` fixture in `conftest.py`).
 
 ### Database dumps
 
@@ -215,6 +243,20 @@ never left it. It has one row per invitation:
   Stop only the processes you started.
 - Background note: `uv run` in a background job has been seen to exit silently;
   run `backend/.venv/bin/python` directly instead.
+
+## Security notes
+
+- Production's nginx (`/etc/nginx/sites-enabled/api-rsvp.theodor-emma.fr`) passes
+  `X-Forwarded-For $proxy_add_x_forwarded_for`. uvicorn (`--forwarded-allow-ips=127.0.0.1`)
+  takes the rightmost untrusted address, so clients can't fake their address.
+  nginx has no `limit_req`, and the request body limit is nginx's default 1 MB.
+- `/docs`, `/redoc` and `/openapi.json` exist only with `API_DOCS=1`.
+- CORS defaults to the live site's origins. Production's `.env` must not set
+  `CORS_ORIGINS=*`.
+- The admin page's CDN scripts and the info page's Leaflet/QR files carry SRI
+  `integrity` hashes. Changing a version means recomputing its hash
+  (`curl -sL URL | openssl dgst -sha384 -binary | openssl base64 -A`).
+- The audit log stops growing at 1 GB (a warning in the server log).
 
 ## Open items
 
