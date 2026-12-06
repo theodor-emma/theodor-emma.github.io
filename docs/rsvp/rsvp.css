@@ -301,6 +301,26 @@ body.photo::before {
 }
 .rsvp-deadline sup { font-size: 0.65em; line-height: 0; }
 #screen-already .rsvp-deadline { margin: 1rem 0 0; }
+.before-send { margin: 1rem 0 0.2rem; text-align: center; }
+
+/* "Not sure yet?": on the first screen, before anyone answers */
+.unsure-box {
+  border: 1px solid var(--gold-light);
+  background: rgba(184, 151, 90, 0.09);
+  padding: 0.9rem 1.1rem 1rem;
+  margin: 0.4rem auto 1.4rem;
+  max-width: 400px;
+  text-align: center;
+}
+.unsure-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 0 0 0.4rem;
+}
+.unsure-text { font-style: italic; margin: 0; line-height: 1.5; }
 
 /* ── Attendance rows (one line per person on the invitation) ── */
 .guest-rows {

@@ -91,7 +91,11 @@
     <!-- One invitee, nobody to add: the plain accept / decline question -->
     <section id="screen-question" class="screen" hidden>
       <p class="screen-greeting"><span class="guest-name notranslate" translate="no"></span><span lang="en">, will you be joining us?</span><span lang="fr">, serez-vous parmi nous ?</span><span lang="ro">, veți putea fi alături de noi?</span></p>
-      <p class="dietary-intro rsvp-deadline"><span lang="en">Please reply by <strong>1 March 2027</strong>.</span><span lang="fr">Merci de répondre avant le <strong>1<sup>er</sup> mars 2027</strong>.</span><span lang="ro">Vă rugăm să răspundeți până la <strong>1 martie 2027</strong>.</span></p>
+      <!-- For guests unsure whether they can come: answering now commits them to nothing -->
+      <div class="unsure-box rsvp-deadline">
+        <p class="unsure-title"><span lang="en">Not sure yet?</span><span lang="fr">Pas encore sûr(e) ?</span><span lang="ro">Nu sunteți încă sigur(ă)?</span></p>
+        <p class="unsure-text"><span lang="en">Reply with what you know today: you can come back with this same link and change your answer as often as you like until <strong>1 March 2027</strong>.</span><span lang="fr">Répondez avec ce que vous savez aujourd’hui : vous pourrez revenir avec ce même lien et modifier votre réponse autant de fois que vous le souhaitez jusqu’au <strong>1<sup>er</sup> mars 2027</strong>.</span><span lang="ro">Răspundeți cu ce știți astăzi: puteți reveni cu același link și vă puteți modifica răspunsul ori de câte ori doriți, până la <strong>1 martie 2027</strong>.</span></p>
+      </div>
       <div class="btn-row equal">
         <button id="btn-yes" class="btn btn-primary">
           <span lang="en">I joyfully accept</span><span lang="fr">Avec joie</span><span lang="ro">Cu mare drag</span>
@@ -110,7 +114,11 @@
     <!-- Two or more people on one invitation -->
     <section id="screen-attendance" class="screen" hidden>
       <p class="screen-greeting"><span class="invite-label notranslate" translate="no"></span></p>
-      <p class="dietary-intro rsvp-deadline"><span lang="en">Please reply by <strong>1 March 2027</strong>.</span><span lang="fr">Merci de répondre avant le <strong>1<sup>er</sup> mars 2027</strong>.</span><span lang="ro">Vă rugăm să răspundeți până la <strong>1 martie 2027</strong>.</span></p>
+      <!-- For guests unsure whether they can come: answering now commits them to nothing -->
+      <div class="unsure-box rsvp-deadline">
+        <p class="unsure-title"><span lang="en">Not sure yet?</span><span lang="fr">Pas encore sûr(e) ?</span><span lang="ro">Nu sunteți încă sigur(ă)?</span></p>
+        <p class="unsure-text"><span lang="en">Reply with what you know today: you can come back with this same link and change your answer as often as you like until <strong>1 March 2027</strong>.</span><span lang="fr">Répondez avec ce que vous savez aujourd’hui : vous pourrez revenir avec ce même lien et modifier votre réponse autant de fois que vous le souhaitez jusqu’au <strong>1<sup>er</sup> mars 2027</strong>.</span><span lang="ro">Răspundeți cu ce știți astăzi: puteți reveni cu același link și vă puteți modifica răspunsul ori de câte ori doriți, până la <strong>1 martie 2027</strong>.</span></p>
+      </div>
       <p class="dietary-intro">
         <span lang="en">Please let us know who will be able to join us.</span>
         <span lang="fr">Merci de nous indiquer qui pourra se joindre à nous.</span>
@@ -200,6 +208,7 @@
       </p>
       <!-- placeholder set by rsvp.js -->
       <textarea id="notes" class="dietary-comments" maxlength="19999"></textarea>
+      <p class="dietary-intro rsvp-deadline before-send"><span lang="en">You can still change this later, until <strong>1 March 2027</strong>.</span><span lang="fr">Vous pourrez encore modifier votre réponse jusqu’au <strong>1<sup>er</sup> mars 2027</strong>.</span><span lang="ro">Vă veți putea modifica răspunsul până la <strong>1 martie 2027</strong>.</span></p>
       <div class="btn-row">
         <button type="button" class="btn btn-ghost btn-back">
           <span lang="en">Back</span><span lang="fr">Retour</span><span lang="ro">Înapoi</span>
